@@ -130,13 +130,13 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
               { value: "out", label: "ამოწურული" },
             ]}
           />
-          <ParamSelect
+          {presale ? null : <ParamSelect
             param="supplier"
             value={supplierId ? String(supplierId) : "all"}
             label="მომწოდებელი"
             className="w-64"
             options={[{ value: "all", label: "ყველა" }, ...suppliers.map((s) => ({ value: String(s.id), label: s.name }))]}
-          />
+          />}
         </div>
       </div>
       {rows.length === 0 ? (
@@ -185,7 +185,7 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
                         {PRODUCT_CATEGORY_LABEL[p.category]}
                       </Badge>
                     ) : null}
-                    {p.supplierName ? <div className="text-xs text-muted-foreground">{p.supplierName}</div> : null}
+                    {p.supplierName && !presale ? <div className="text-xs text-muted-foreground">{p.supplierName}</div> : null}
                   </TableCell>
                   <TableCell className={cn("text-right font-medium tabular-nums", p.stockQty <= 0 && "text-destructive")}>
                     {formatQty(p.stockQty)}

@@ -22,7 +22,8 @@ for `company`, `distribution`, `orders`, `momwodebeli`, `finance` …). Now one 
 | `orders`, `order_items` | `orders{n}`, `drinks{n}_count_orders` | status 0/1/3 → open/completed/cancelled |
 | `stock_receipts`, `stock_receipt_items` | `drinks{n}_history` (rows sharing an id) | |
 | `stock_adjustments` | — | new: inventory corrections |
-| `finance_accounts` | the `finance*` tables | default book per store; stores 1–2 also have "ფინანსები 2" (`finance2`, `finance4`) |
+| `finance_accounts` | the `finance*` tables | default book per store; stores 1–2 also have "ფინანსები 2" (`finance2`, `finance4`); `owner_user_id` = a presale user's own book (one per store) |
+| `user_customers` | — | new: the ობიექტები a `presale` user may see |
 | `finance_entries` | `finance`, `finance3`, `finance5`, `finance7`, `finance9`, `finance11`, `finance2`, `finance4` | links to delivery / supplier / employee |
 | `employees`, `wage_accruals` | `employees`, `wages_history` | wage payments are `finance_entries` (kind `wage_payment`) |
 | `audit_log` | — | who changed what (also the login throttle: `auth.login_failed` rows) |

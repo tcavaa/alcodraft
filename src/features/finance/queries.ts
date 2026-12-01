@@ -19,10 +19,10 @@ import {
 
 
 /**
- * The store's cash books with their balances. `ownerOnly` = a presale user: only their own book.
- * A book with an owner is a presale user's book (`ownerName`).
+ * The store's cash books with their balances. A book with an owner is a presale user's own book
+ * (`ownerName`) — a presale user must only be shown theirs.
  */
-export async function listAccounts(storeId: number, ownerOnly?: number) {
+export async function listAccounts(storeId: number) {
   return db
     .select({
       id: financeAccounts.id,
@@ -36,12 +36,7 @@ export async function listAccounts(storeId: number, ownerOnly?: number) {
     })
     .from(financeAccounts)
     .leftJoin(financeEntries, eq(financeEntries.accountId, financeAccounts.id))
-    .where(
-      and(
-        eq(financeAccounts.storeId, storeId),
-        ownerOnly === undefined ? undefined : eq(financeAccounts.ownerUserId, ownerOnly),
-      ),
-    )
+    .where(eq(financeAccounts.storeId, storeId))
     .groupBy(financeAccounts.id)
     .orderBy(
       desc(financeAccounts.isDefault),

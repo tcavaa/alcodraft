@@ -20,3 +20,14 @@ ALTER TABLE "app"."user_customers" ADD CONSTRAINT "user_customers_customer_id_cu
 INSERT INTO "app"."suppliers" ("store_id", "name", "is_returns")
 SELECT s."id", 'სხვა მომწოდებელი', true FROM "app"."stores" s
 WHERE NOT EXISTS (SELECT 1 FROM "app"."suppliers" x WHERE x."store_id" = s."id" AND x."name" = 'სხვა მომწოდებელი');
+--> statement-breakpoint
+-- Same lockdown as 0001 for the new table (Supabase Data API roles never see app tables).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON "app"."user_customers" FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON "app"."user_customers" FROM authenticated;
+  END IF;
+END $$;

@@ -90,7 +90,7 @@ export default async function SuppliersPage({ params, searchParams }: PageProps<
                     </Link>
                     {s.isReturns ? (
                       <Badge variant="outline" className="ml-2">
-                        დაბრუნებული
+                        ყველა პროდუქტი
                       </Badge>
                     ) : null}
                     {s.isCustomerReturns ? (

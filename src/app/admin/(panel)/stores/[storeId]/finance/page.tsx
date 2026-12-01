@@ -34,8 +34,9 @@ export default async function FinancePage({ params, searchParams }: PageProps<"/
   const sp = await searchParams;
   // A presale user has one book of their own and never sees the others.
   const presale = user.role === "presale";
-  const accounts = await listAccounts(store.id, presale ? user.id : undefined);
-  const main = accounts.find((a) => a.isDefault);
+  const allAccounts = await listAccounts(store.id);
+  const accounts = presale ? allAccounts.filter((a) => a.ownerUserId === user.id) : allAccounts;
+  const main = allAccounts.find((a) => a.isDefault);
   const account = accounts.find((a) => a.id === intParam(sp, "account")) ?? accounts[0];
   const pathname = storeHref(store.id, "finance");
 

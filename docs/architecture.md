@@ -103,6 +103,14 @@ form submit ──► Server Action (features/x/actions.ts)
   (only stores in `user_stores`). Deactivating a user or resetting a password deletes their sessions.
 - `requireStore()` → 404 for stores you can't open (no information leak);
   `authorizeStore(storeId, { superAdminOnly })` → `ActionError` inside actions.
+- Role `presale` (new): a store user limited to the ობიექტები in `user_customers` (picked by a super
+  admin on the user form; the ones the user creates are added automatically). **Default-deny:**
+  `requireStore()` is 404 and `authorizeStore()` refuses for presale. The pages they may open
+  (ობიექტები, ოპერაციები, შეკვეთები, პროდუქცია list, სალარო) call `requireSalesStore()` and narrow what
+  they read with `customerScope(user)` (lists) or `requireCustomerVisible(user, id)` (one record);
+  the actions they may run pass `{ presale: true }` and call `assertCustomerAccess` /
+  `assertDeliveryAccess` / `assertOrderAccess` (`src/server/auth/scope.ts`). A new page or action
+  is closed to presale until it opts in this way. The menu comes from `storeNavFor(role)`.
 - Super-admin-only actions: delete operation / receipt / cash entry, hard-delete customer /
   product / supplier, rename a cash book, everything under Settings. (Cash books can't be created
   from the UI: every store gets one on creation; stores 1–2 keep their imported second book.)

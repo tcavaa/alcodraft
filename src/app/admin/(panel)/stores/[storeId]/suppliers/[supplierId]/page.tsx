@@ -63,7 +63,7 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
         title={
           <span className="flex items-center gap-2">
             {supplier.name}
-            {supplier.isReturns ? <Badge variant="outline">დაბრუნებული</Badge> : null}
+            {supplier.isReturns ? <Badge variant="outline">ყველა პროდუქტი</Badge> : null}
             {supplier.isCustomerReturns ? <Badge variant="outline">მაღაზიიდან გამოტანა</Badge> : null}
             {supplier.isArchived ? <Badge variant="secondary">სანაგვეში</Badge> : null}
           </span>

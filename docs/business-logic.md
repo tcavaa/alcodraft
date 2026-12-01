@@ -89,6 +89,10 @@ The order form warns (doesn't block) when a quantity exceeds stock — stock may
   „დაბრუნებული — არ წაშალოთ“) lists all products. New: a "ყველა პროდუქტი" toggle for any supplier.
 - Delete (super admin) takes the quantities back out of stock.
 
+- „სხვა მომწოდებელი“ (new): every store has it (created with the store, added to existing stores by
+  migration `0010`), flagged `is_returns` so its form lists every product — for one-off purchases
+  from someone who is not a regular supplier. It is a normal supplier otherwise (payable, payments).
+
 ## Suppliers — „მომწოდებელი“ (old `drinks/historylistmomw`)
 
 - To pay „სულ გადასახდელი“ = Σ over the supplier's receipts of quantity × unit cost.
@@ -168,6 +172,15 @@ The order form warns (doesn't block) when a quantity exceeds stock — stock may
   typo like `1072,3` counted as 10723 there but as 1072 in the balance. The new report uses the same
   value as the balance. Affected months are listed in the import report.
 - Stores can have several books; automatic entries go to the default one.
+- Presale books (new): a `presale` user has their own book in each of their stores
+  (`finance_accounts.owner_user_id`, opened when the super admin saves the user). The payment of an
+  operation goes to the book of the user who **created** the operation when that user is presale
+  (`cashAccountId`), otherwise to the default book; a later edit by anyone keeps it there. A presale
+  user sees only their own book.
+- „შიდა გადარიცხვა“ (new, `transferToMain`): an amount leaves a presale book (expense) and enters the
+  default book (income), two `transfer` rows in one transaction; refused when it is more than the
+  presale book holds. The store's total doesn't change. „სალარო“ shows every book's balance and the
+  total to everyone except presale users.
 - Delete (super admin): not for entries that belong to an operation (edit the operation instead);
   deleting a wage payment gives the amount back to the employee's balance. An imported entry that
   also carries an old manual balance correction keeps the correction (amounts zeroed, same place),

@@ -1,4 +1,4 @@
-import { ArrowRight, PackageOpen, Undo2 } from "lucide-react";
+import { ArrowRight, Boxes, PackageOpen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -45,7 +45,7 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
               >
                 <span className="flex items-center gap-3">
                   <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                    {s.isReturns ? <Undo2 className="size-4" /> : <PackageOpen className="size-4" />}
+                    {s.isReturns ? <Boxes className="size-4" /> : <PackageOpen className="size-4" />}
                   </span>
                   <span className="font-medium">{s.name}</span>
                 </span>

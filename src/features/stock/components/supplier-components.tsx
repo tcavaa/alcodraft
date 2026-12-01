@@ -38,8 +38,8 @@ export function SupplierForm({
         <Field orientation="horizontal">
           <Switch id="isReturns" name="isReturns" defaultChecked={defaults?.isReturns} />
           <div>
-            <FieldLabel htmlFor="isReturns">დაბრუნებული საქონლის მომწოდებელი</FieldLabel>
-            <FieldDescription>მიღების ფორმაში გამოჩნდება ყველა პროდუქტი (ძველი „დაბრუნებული — არ წაშალოთ“).</FieldDescription>
+            <FieldLabel htmlFor="isReturns">მიღებისას ყველა პროდუქტი</FieldLabel>
+            <FieldDescription>მიღების ფორმაში გამოჩნდება მაღაზიის ყველა პროდუქტი — მაგ. „სხვა მომწოდებელი“ ან ძველი „დაბრუნებული“.</FieldDescription>
           </div>
         </Field>
       </FieldGroup>

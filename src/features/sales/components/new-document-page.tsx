@@ -2,7 +2,8 @@ import { PageHeader } from "@/components/page-header";
 import { formatDate, todayIso } from "@/lib/dates";
 import { storeHref } from "@/lib/routes";
 import { intParam, type SearchParams } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { customerScope } from "@/server/auth/scope";
 
 import { listCustomerOptionsWithDebt, listProductOptions } from "../queries";
 import { OperationForm } from "./operation-form";
@@ -17,8 +18,8 @@ export async function NewDocumentPage({
   storeId: string;
   searchParams: SearchParams;
 }) {
-  const { store } = await requireStore(storeId);
-  const [products, customers] = await Promise.all([listProductOptions(store.id), listCustomerOptionsWithDebt(store.id)]);
+  const { store, user } = await requireSalesStore(storeId);
+  const [products, customers] = await Promise.all([listProductOptions(store.id), listCustomerOptionsWithDebt(store.id, customerScope(user))]);
   const requested = intParam(searchParams, "customer");
   const initialCustomerId = customers.some((c) => c.id === requested) ? requested! : null;
   const list = kind === "delivery" ? "operations" : "orders";

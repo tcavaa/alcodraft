@@ -21,7 +21,7 @@ import { storeHref } from "@/lib/routes";
 import { enumParam, intParam, param, sortParam } from "@/lib/search-params";
 import { sortRows } from "@/lib/sort";
 import { cn } from "@/lib/utils";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
 
 export const metadata: Metadata = { title: "პროდუქცია" };
 
@@ -29,8 +29,10 @@ const SORTS = ["name", "stock", "price", "purchase", "changed"] as const;
 
 export default async function ProductsPage({ params, searchParams }: PageProps<"/admin/stores/[storeId]/products">) {
   const { storeId } = await params;
-  const { store, user } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const sp = await searchParams;
+  // Presale users only look prices and stock up: no purchase prices, no changes.
+  const presale = user.role === "presale";
   const archived = param(sp, "archived") === "1";
   const supplierId = intParam(sp, "supplier");
   const status = enumParam(sp, "status", ["active", "inactive"] as const);
@@ -63,8 +65,8 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
       <PageHeader
         eyebrow={store.name}
         title="პროდუქცია"
-        description="ფასები, შემოტანის ფასები და მარაგი საწყობში."
-        actions={
+        description={presale ? "ფასები და მარაგი საწყობში." : "ფასები, შემოტანის ფასები და მარაგი საწყობში."}
+        actions={presale ? undefined : (
           <>
             <Button variant="outline" asChild>
               <Link href={storeHref(store.id, "products/inventory")}>
@@ -85,7 +87,7 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
               </Link>
             </Button>
           </>
-        }
+        )}
       />
       {/* Wraps instead of squeezing the search box when the four filters don't fit on one line. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -151,9 +153,11 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
                 <SortableHead column="price" className="text-right">
                   ფასი
                 </SortableHead>
-                <SortableHead column="purchase" className="text-right">
-                  შემოტანის ფასი
-                </SortableHead>
+                {presale ? null : (
+                  <SortableHead column="purchase" className="text-right">
+                    შემოტანის ფასი
+                  </SortableHead>
+                )}
                 <SortableHead column="changed" first="desc" className="hidden text-center md:table-cell">
                   ცვლილება
                 </SortableHead>
@@ -164,9 +168,13 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
               {rows.map((p) => (
                 <TableRow key={p.id} className={cn(!p.isActive && "text-muted-foreground")}>
                   <TableCell>
-                    <Link href={storeHref(store.id, `products/${p.id}`)} className="font-medium hover:underline">
-                      {p.name}
-                    </Link>
+                    {presale ? (
+                      <span className="font-medium">{p.name}</span>
+                    ) : (
+                      <Link href={storeHref(store.id, `products/${p.id}`)} className="font-medium hover:underline">
+                        {p.name}
+                      </Link>
+                    )}
                     {!p.isActive ? (
                       <Badge variant="outline" className="ml-2 align-middle text-[0.7rem]">
                         არააქტიური
@@ -185,21 +193,25 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
                   <TableCell className="text-right">
                     <Money value={p.salePrice} />
                   </TableCell>
-                  <TableCell className="text-right text-muted-foreground">
-                    <Money value={p.purchasePrice} />
-                  </TableCell>
+                  {presale ? null : (
+                    <TableCell className="text-right text-muted-foreground">
+                      <Money value={p.purchasePrice} />
+                    </TableCell>
+                  )}
                   <TableCell className="hidden text-center md:table-cell">
                     {p.priceChanged ? <Badge variant="secondary">კი</Badge> : null}
                   </TableCell>
                   <TableCell>
-                    <ProductRowMenu
-                      storeId={store.id}
-                      productId={p.id}
-                      name={p.name}
-                      archived={archived}
-                      active={p.isActive}
-                      canDelete={user.role === "super_admin"}
-                    />
+                    {presale ? null : (
+                      <ProductRowMenu
+                        storeId={store.id}
+                        productId={p.id}
+                        name={p.name}
+                        archived={archived}
+                        active={p.isActive}
+                        canDelete={user.role === "super_admin"}
+                      />
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -208,7 +220,7 @@ export default async function ProductsPage({ params, searchParams }: PageProps<"
               <TableRow className="hover:bg-transparent">
                 <TableCell>{rows.length} პროდუქტი</TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">{formatQty(totalStock)}</TableCell>
-                <TableCell colSpan={4} />
+                <TableCell colSpan={presale ? 3 : 4} />
               </TableRow>
             </TableFooter>
           </Table>

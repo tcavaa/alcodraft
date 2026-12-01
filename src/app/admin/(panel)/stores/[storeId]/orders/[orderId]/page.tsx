@@ -22,15 +22,17 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatDiscount } from "@/lib/money";
 import { storeHref } from "@/lib/routes";
 import { idParam, param } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { requireCustomerVisible } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "შეკვეთა" };
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/admin/stores/[storeId]/orders/[orderId]">) {
   const { storeId, orderId } = await params;
-  const { store } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const data = await getOrder(store.id, idParam(orderId));
   if (!data) notFound();
+  await requireCustomerVisible(user, data.customer.id);
   const sp = await searchParams;
   const { order: o, customer, items } = data;
   const isOpen = o.status === "open";

@@ -16,13 +16,13 @@ import { StatCard } from "@/components/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AddEntryDialog, EntryRowMenu, RenameAccountButton } from "@/features/finance/components/finance-components";
+import { AddEntryDialog, EntryRowMenu, RenameAccountButton, TransferDialog } from "@/features/finance/components/finance-components";
 import { ENTRY_SORTS, listAccounts, listEntries } from "@/features/finance/queries";
 import { formatDate } from "@/lib/dates";
-import { dec, formatAmount, formatQty } from "@/lib/money";
+import { dec, formatAmount, formatQty, sum } from "@/lib/money";
 import { storeHref } from "@/lib/routes";
 import { dateRangeParam, enumParam, intParam, pageParam, param, sortParam } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
 
 export const metadata: Metadata = { title: "სალარო" };
 
@@ -30,9 +30,12 @@ const PAGE_SIZE = 100;
 
 export default async function FinancePage({ params, searchParams }: PageProps<"/admin/stores/[storeId]/finance">) {
   const { storeId } = await params;
-  const { store, user } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const sp = await searchParams;
-  const accounts = await listAccounts(store.id);
+  // A presale user has one book of their own and never sees the others.
+  const presale = user.role === "presale";
+  const accounts = await listAccounts(store.id, presale ? user.id : undefined);
+  const main = accounts.find((a) => a.isDefault);
   const account = accounts.find((a) => a.id === intParam(sp, "account")) ?? accounts[0];
   const pathname = storeHref(store.id, "finance");
 
@@ -40,7 +43,11 @@ export default async function FinancePage({ params, searchParams }: PageProps<"/
     return (
       <>
         <PageHeader eyebrow={store.name} title="სალარო" />
-        <EmptyState icon={Wallet} title="სალარო არ არის" />
+        <EmptyState
+          icon={Wallet}
+          title="სალარო არ არის"
+          description={presale ? "მიმართეთ სუპერ ადმინს, რომ ამ მაღაზიაში სალარო გაგიხსნათ." : undefined}
+        />
       </>
     );
   }
@@ -64,12 +71,23 @@ export default async function FinancePage({ params, searchParams }: PageProps<"/
         description="ხარჯები და შემოსავლები; ბალანსი ყოველი ჩანაწერის შემდეგ."
         actions={
           <>
-            <Button variant="outline" asChild>
-              <Link href={`${storeHref(store.id, "finance/monthly")}?account=${account.id}`}>
-                <CalendarRange />
-                თვის ბრუნვა
-              </Link>
-            </Button>
+            {presale ? null : (
+              <Button variant="outline" asChild>
+                <Link href={`${storeHref(store.id, "finance/monthly")}?account=${account.id}`}>
+                  <CalendarRange />
+                  თვის ბრუნვა
+                </Link>
+              </Button>
+            )}
+            {account.ownerUserId !== null ? (
+              <TransferDialog
+                storeId={store.id}
+                accountId={account.id}
+                accountName={account.name}
+                balance={account.balance}
+                mainName={main?.name ?? "მთავარი სალარო"}
+              />
+            ) : null}
             <AddEntryDialog storeId={store.id} accountId={account.id} accountName={account.name} />
           </>
         }
@@ -90,6 +108,33 @@ export default async function FinancePage({ params, searchParams }: PageProps<"/
             <RenameAccountButton storeId={store.id} accountId={account.id} name={account.name} />
           ) : null}
         </div>
+      ) : null}
+
+      {accounts.length > 1 ? (
+        <section className="mb-6 rounded-xl border bg-card" aria-label="ბალანსების განაწილება">
+          <div className="flex items-baseline justify-between gap-3 border-b px-4 py-3">
+            <h2 className="text-sm font-medium">ბალანსი — სულ</h2>
+            <Money value={sum(accounts.map((a) => dec(a.balance))).toString()} currency className="text-lg font-semibold" />
+          </div>
+          <ul className="divide-y text-sm">
+            {accounts.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                <Link
+                  href={`${pathname}?account=${a.id}`}
+                  className={a.id === account.id ? "font-medium" : "text-muted-foreground hover:text-foreground"}
+                >
+                  {a.name}
+                  {a.ownerUserId !== null ? (
+                    <Badge variant="outline" className="ml-2">
+                      პრისეილი{a.ownerName ? ` · ${a.ownerName}` : ""}
+                    </Badge>
+                  ) : null}
+                </Link>
+                <Money value={a.balance} currency />
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -160,6 +205,7 @@ export default async function FinancePage({ params, searchParams }: PageProps<"/
                           <Badge variant="outline">ოპერაცია #{e.deliveryNumber}</Badge>
                         </Link>
                       ) : null}
+                      {e.kind === "transfer" ? <Badge variant="secondary">გადარიცხვა</Badge> : null}
                       {e.supplierId ? (
                         <Link href={storeHref(store.id, `suppliers/${e.supplierId}`)}>
                           <Badge variant="outline">მომწოდებელი</Badge>

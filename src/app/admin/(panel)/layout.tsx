@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { CommandPalette } from "@/components/layout/command-palette";
-import { SidebarLoader, SidebarSkeleton } from "@/components/layout/sidebar-loader";
+import { CommandPaletteLoader, SidebarLoader, SidebarSkeleton } from "@/components/layout/sidebar-loader";
 import { Topbar } from "@/components/layout/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
@@ -20,7 +19,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       </SidebarInset>
       {/* Reads the URL (current store) — streams in after the static shell. */}
       <Suspense fallback={null}>
-        <CommandPalette />
+        <CommandPaletteLoader />
       </Suspense>
     </SidebarProvider>
   );

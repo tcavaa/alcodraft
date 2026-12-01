@@ -19,13 +19,13 @@ import { type SearchHit, searchStoreAction } from "@/features/search/actions";
 
 import { COMMAND_PALETTE_EVENT } from "./command-palette-events";
 import { useCurrentStoreId } from "./use-current-store";
-import { GLOBAL_NAV, STORE_NAV, storeHref } from "./nav";
+import { GLOBAL_NAV, type NavRole, storeHref, storeNavFor } from "./nav";
 
 const HIT_ICON = { customer: UserRound, product: Boxes, supplier: Truck } as const;
 const HIT_PATH = { customer: "customers", product: "products", supplier: "suppliers" } as const;
 const HIT_GROUP = { customer: "ობიექტები", product: "პროდუქცია", supplier: "მომწოდებლები" } as const;
 
-export function CommandPalette() {
+export function CommandPalette({ role }: { role: NavRole }) {
   const router = useRouter();
   const storeId = useCurrentStoreId();
   const [open, setOpen] = useState(false);
@@ -66,7 +66,7 @@ export function CommandPalette() {
 
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
-  const storeNav = STORE_NAV.map((g) => ({ ...g, items: g.items.filter((i) => matches(i.title)) })).filter(
+  const storeNav = storeNavFor(role).map((g) => ({ ...g, items: g.items.filter((i) => matches(i.title)) })).filter(
     (g) => g.items.length,
   );
   const globalNav = GLOBAL_NAV.filter((i) => matches(i.title));

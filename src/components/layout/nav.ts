@@ -66,6 +66,19 @@ export const STORE_NAV: NavGroup[] = [
   },
 ];
 
+/** The store pages a presale user may open (everything else is 404 for them). */
+const PRESALE_SEGMENTS = new Set(["operations", "orders", "customers", "products", "finance"]);
+
+export type NavRole = "super_admin" | "user" | "presale";
+
+/** The store menu for a role: presale users get only their sales pages and their own cash book. */
+export function storeNavFor(role: NavRole): NavGroup[] {
+  if (role !== "presale") return STORE_NAV;
+  return STORE_NAV.map((g) => ({ ...g, items: g.items.filter((i) => PRESALE_SEGMENTS.has(i.segment)) })).filter(
+    (g) => g.items.length,
+  );
+}
+
 export const GLOBAL_NAV: NavLink[] = [
   { title: "ყველა მაღაზია", href: "/admin", icon: Store },
   { title: "ყველა შეკვეთა", href: "/admin/orders", icon: ClipboardList },

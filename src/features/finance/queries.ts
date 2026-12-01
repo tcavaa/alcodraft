@@ -18,21 +18,37 @@ import {
 } from "@/server/db/schema";
 
 
-export async function listAccounts(storeId: number) {
+/**
+ * The store's cash books with their balances. `ownerOnly` = a presale user: only their own book.
+ * A book with an owner is a presale user's book (`ownerName`).
+ */
+export async function listAccounts(storeId: number, ownerOnly?: number) {
   return db
     .select({
       id: financeAccounts.id,
       name: financeAccounts.name,
       isDefault: financeAccounts.isDefault,
       isArchived: financeAccounts.isArchived,
+      ownerUserId: financeAccounts.ownerUserId,
+      ownerName: sql<string | null>`(select coalesce(nullif(u.name, ''), u.email) from ${users} u where u.id = ${financeAccounts.ownerUserId})`,
       balance: cashSumOrZero,
       entries: sql<number>`count(${financeEntries.id})::int`,
     })
     .from(financeAccounts)
     .leftJoin(financeEntries, eq(financeEntries.accountId, financeAccounts.id))
-    .where(eq(financeAccounts.storeId, storeId))
+    .where(
+      and(
+        eq(financeAccounts.storeId, storeId),
+        ownerOnly === undefined ? undefined : eq(financeAccounts.ownerUserId, ownerOnly),
+      ),
+    )
     .groupBy(financeAccounts.id)
-    .orderBy(desc(financeAccounts.isDefault), asc(financeAccounts.sortOrder), asc(financeAccounts.id));
+    .orderBy(
+      desc(financeAccounts.isDefault),
+      sql`${financeAccounts.ownerUserId} is not null`,
+      asc(financeAccounts.sortOrder),
+      asc(financeAccounts.id),
+    );
 }
 
 export const ENTRY_SORTS = ["date", "out", "in", "balance", "comment"] as const;

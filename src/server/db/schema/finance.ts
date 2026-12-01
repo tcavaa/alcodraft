@@ -30,6 +30,8 @@ export const financeAccounts = app
         .references(() => stores.id),
       name: text().notNull(),
       isDefault: boolean().notNull().default(false),
+      /** Set on a presale user's own book (one per store): their collected payments land here. */
+      ownerUserId: integer().references(() => users.id, { onDelete: "set null" }),
       isArchived: boolean().notNull().default(false),
       sortOrder: integer().notNull().default(0),
       /** Old table this book was imported from, e.g. "finance3". */
@@ -41,6 +43,9 @@ export const financeAccounts = app
       uniqueIndex("finance_accounts_one_default_per_store")
         .on(t.storeId)
         .where(sql`${t.isDefault}`),
+      uniqueIndex("finance_accounts_one_per_owner")
+        .on(t.storeId, t.ownerUserId)
+        .where(sql`${t.ownerUserId} is not null`),
     ],
   )
   .enableRLS();

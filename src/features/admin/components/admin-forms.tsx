@@ -28,6 +28,9 @@ import type { ActionResult } from "@/lib/action-result";
 import { PASSWORD_MIN } from "@/lib/policy";
 
 import { deleteStoreAction, deleteUserAction, resetPasswordAction } from "../actions";
+import type { CustomerAccessOption } from "../queries";
+
+type Role = "super_admin" | "user" | "presale";
 
 type FormAction = (prev: ActionResult | undefined, formData: FormData) => Promise<ActionResult>;
 
@@ -110,6 +113,7 @@ export function DeleteStoreButton({ storeId, name }: { storeId: number; name: st
 export function UserForm({
   action,
   stores,
+  customers,
   defaults,
   submitLabel,
   isCreate,
@@ -117,7 +121,9 @@ export function UserForm({
 }: {
   action: FormAction;
   stores: { id: number; name: string; isArchived: boolean }[];
-  defaults?: { email: string; name: string; role: "super_admin" | "user"; isActive: boolean; storeIds: number[] };
+  /** Every active ობიექტი (for the presale access picker). */
+  customers: CustomerAccessOption[];
+  defaults?: { id?: number; email: string; name: string; role: Role; isActive: boolean; storeIds: number[]; customerIds: number[] };
   submitLabel: string;
   isCreate: boolean;
   isSelf?: boolean;
@@ -126,8 +132,21 @@ export function UserForm({
   // keep showing what was saved (a reset used to bring back the old access and save it again).
   const form = useActionForm(action);
   const errors = form.errors;
-  const [role, setRole] = useState<"super_admin" | "user">(defaults?.role ?? "user");
+  const [role, setRole] = useState<Role>(defaults?.role ?? "user");
   const [password, setPassword] = useState("");
+  const [storeIds, setStoreIds] = useState<number[]>(defaults?.storeIds ?? []);
+  const [customerIds, setCustomerIds] = useState<Set<number>>(() => new Set(defaults?.customerIds));
+  const toggleStore = (id: number, on: boolean) => setStoreIds((prev) => (on ? [...prev, id] : prev.filter((x) => x !== id)));
+  const setCustomers = (ids: number[], on: boolean) =>
+    setCustomerIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  const chosenStores = stores.filter((s) => storeIds.includes(s.id));
 
   return (
     <form onSubmit={form.onSubmit} className="space-y-6">
@@ -163,13 +182,22 @@ export function UserForm({
 
       <FieldSet>
         <FieldLegend>როლი</FieldLegend>
-        <RadioGroup name="role" value={role} onValueChange={(v) => setRole(v as "super_admin" | "user")} className="grid gap-3 sm:grid-cols-2" disabled={isSelf}>
+        <RadioGroup name="role" value={role} onValueChange={(v) => setRole(v as Role)} className="grid gap-3 sm:grid-cols-3" disabled={isSelf}>
           <FieldLabel htmlFor="role-user">
             <Field orientation="horizontal">
               <RadioGroupItem value="user" id="role-user" />
               <div>
                 <div className="font-medium">მომხმარებელი</div>
                 <FieldDescription>ხედავს მხოლოდ მინიჭებულ მაღაზიებს.</FieldDescription>
+              </div>
+            </Field>
+          </FieldLabel>
+          <FieldLabel htmlFor="role-presale">
+            <Field orientation="horizontal">
+              <RadioGroupItem value="presale" id="role-presale" />
+              <div>
+                <div className="font-medium">პრისეილი</div>
+                <FieldDescription>მხოლოდ მონიშნული ობიექტები და საკუთარი სალარო.</FieldDescription>
               </div>
             </Field>
           </FieldLabel>
@@ -186,19 +214,53 @@ export function UserForm({
         {isSelf ? <input type="hidden" name="role" value={role} /> : null}
       </FieldSet>
 
-      {role === "user" ? (
+      {role !== "super_admin" ? (
         <FieldSet>
           <FieldLegend>მაღაზიები</FieldLegend>
           <FieldDescription>რომელ მაღაზიებზე ექნება წვდომა.</FieldDescription>
           <div className="grid gap-2 sm:grid-cols-2">
             {stores.map((s) => (
               <label key={s.id} className="flex items-center gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50 has-[:checked]:border-gold/60 has-[:checked]:bg-accent/40">
-                <Checkbox name="storeIds" value={String(s.id)} defaultChecked={defaults?.storeIds.includes(s.id)} />
+                <Checkbox
+                  name="storeIds"
+                  value={String(s.id)}
+                  checked={storeIds.includes(s.id)}
+                  onCheckedChange={(on) => toggleStore(s.id, on === true)}
+                />
                 <span className="flex-1">{s.name}</span>
                 {s.isArchived ? <span className="text-xs text-muted-foreground">არქივი</span> : null}
               </label>
             ))}
           </div>
+        </FieldSet>
+      ) : null}
+
+      {role === "presale" ? (
+        <FieldSet>
+          <FieldLegend>ობიექტები</FieldLegend>
+          <FieldDescription>
+            პრისეილი ხედავს მხოლოდ მონიშნულ ობიექტებს (და მათ, რომლებსაც თვითონ დაამატებს). თითო მაღაზიაში ეხსნება საკუთარი სალარო.
+          </FieldDescription>
+          {chosenStores.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">ჯერ მონიშნეთ მაღაზია.</p>
+          ) : (
+            chosenStores.map((s) => (
+              <CustomerAccessList
+                key={s.id}
+                storeName={s.name}
+                customers={customers.filter((c) => c.storeId === s.id)}
+                selected={customerIds}
+                onToggle={setCustomers}
+                userId={defaults?.id}
+              />
+            ))
+          )}
+          {/* Only ობიექტები of the chosen stores are sent. */}
+          {customers
+            .filter((c) => customerIds.has(c.id) && storeIds.includes(c.storeId))
+            .map((c) => (
+              <input key={c.id} type="hidden" name="customerIds" value={c.id} />
+            ))}
         </FieldSet>
       ) : null}
 
@@ -218,6 +280,82 @@ export function UserForm({
         </SubmitButton>
       </div>
     </form>
+  );
+}
+
+/** One store's ობიექტები with search and select-all (the hidden inputs are rendered by the form). */
+function CustomerAccessList({
+  storeName,
+  customers,
+  selected,
+  onToggle,
+  userId,
+}: {
+  storeName: string;
+  customers: CustomerAccessOption[];
+  selected: Set<number>;
+  onToggle: (ids: number[], on: boolean) => void;
+  userId?: number;
+}) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const visible = q ? customers.filter((c) => `${c.name} ${c.address}`.toLowerCase().includes(q)) : customers;
+  const count = customers.filter((c) => selected.has(c.id)).length;
+  const allVisible = visible.length > 0 && visible.every((c) => selected.has(c.id));
+  return (
+    <div className="rounded-lg border">
+      <div className="flex flex-wrap items-center gap-2 border-b p-3">
+        <div className="mr-auto text-sm font-medium">
+          {storeName} <span className="font-normal text-muted-foreground">· მონიშნულია {count} / {customers.length}</span>
+        </div>
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="ძებნა…"
+          aria-label={`${storeName} — ობიექტის ძებნა`}
+          className="h-8 w-44"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={visible.length === 0}
+          onClick={() =>
+            onToggle(
+              visible.map((c) => c.id),
+              !allVisible,
+            )
+          }
+        >
+          {allVisible ? "მოხსნა" : "ყველას მონიშვნა"}
+        </Button>
+      </div>
+      {visible.length === 0 ? (
+        <p className="p-4 text-sm text-muted-foreground">{customers.length ? "ვერ მოიძებნა." : "ამ მაღაზიაში ობიექტები არ არის."}</p>
+      ) : (
+        <ul className="max-h-72 divide-y overflow-y-auto">
+          {visible.map((c) => (
+            <li key={c.id}>
+              <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted/50">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={selected.has(c.id)}
+                  onChange={(e) => onToggle([c.id], e.target.checked)}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{c.name}</span>
+                  {c.address ? <span className="text-muted-foreground"> · {c.address}</span> : null}
+                </span>
+                {userId !== undefined && c.createdById === userId ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">თვითონ დაამატა</span>
+                ) : null}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

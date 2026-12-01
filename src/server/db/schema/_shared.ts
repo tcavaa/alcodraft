@@ -7,7 +7,7 @@ import { integer, numeric, pgSchema, timestamp } from "drizzle-orm/pg-core";
  */
 export const app = pgSchema("app");
 
-export const userRole = app.enum("user_role", ["super_admin", "user"]);
+export const userRole = app.enum("user_role", ["super_admin", "user", "presale"]);
 
 /** `legacy_md5_bcrypt` = bcrypt(md5(password)) imported from the old PHP app; upgraded on first login. */
 export const passwordScheme = app.enum("password_scheme", ["bcrypt", "legacy_md5_bcrypt"]);
@@ -40,6 +40,8 @@ export const financeEntryKind = app.enum("finance_entry_kind", [
   "delivery",
   "supplier_payment",
   "wage_payment",
+  /** „შიდა გადარიცხვა“: a presale book hands money over to the store's default book (two rows). */
+  "transfer",
 ]);
 
 /** Exact money amount. The driver returns numeric as a string; do math with `@/lib/money`. */

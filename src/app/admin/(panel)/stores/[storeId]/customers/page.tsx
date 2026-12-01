@@ -10,6 +10,7 @@ import { HeadRow, TableCard } from "@/components/data/table-card";
 import { EmptyState } from "@/components/empty-state";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CUSTOMER_COLOR_LABEL, CUSTOMER_COLORS } from "@/features/customers/colors";
@@ -24,22 +25,25 @@ import { dec, formatQty } from "@/lib/money";
 import { storeHref } from "@/lib/routes";
 import { enumParam, param, sortParam } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { customerScope } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "ობიექტები" };
 
 export default async function CustomersPage({ params, searchParams }: PageProps<"/admin/stores/[storeId]/customers">) {
   const { storeId } = await params;
-  const { store, user } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const sp = await searchParams;
   const archived = param(sp, "archived") === "1";
   const sort = sortParam(sp, CUSTOMER_SORTS);
   const color = enumParam(sp, "color", CUSTOMER_COLORS);
   const q = param(sp, "q");
+  const scope = customerScope(user);
+  const presale = user.role === "presale";
 
   const [list, counts] = await Promise.all([
-    listCustomers(store.id, { q, archived, sort, color }),
-    countCustomers(store.id),
+    listCustomers(store.id, { q, archived, sort, color }, scope),
+    countCustomers(store.id, scope),
   ]);
   const pathname = storeHref(store.id, "customers");
 
@@ -118,6 +122,11 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
                       <Link href={storeHref(store.id, `customers/${c.id}`)} className="block truncate font-medium hover:underline" title={c.name}>
                         {c.name}
                       </Link>
+                      {c.addedBy && !presale ? (
+                        <Badge variant="outline" className="my-0.5">
+                          დაამატა: {c.addedBy}
+                        </Badge>
+                      ) : null}
                       {/* Wraps inside the name column (cells are nowrap) so it never runs into the comment. */}
                       <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs whitespace-normal text-muted-foreground">
                         {c.address ? <span>{c.address}</span> : null}
@@ -147,6 +156,7 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
                       name={c.name}
                       archived={archived}
                       canDelete={user.role === "super_admin"}
+                      canArchive={!presale}
                     />
                   </TableCell>
                 </TableRow>

@@ -18,6 +18,7 @@ import {
   payWage,
   renameAccount,
   setEmployeeArchived,
+  transferToMain,
   updateEmployee,
   updateEntryText,
 } from "./service";
@@ -35,7 +36,7 @@ const entrySchema = z.object({
 
 export async function createEntryAction(storeId: number, input: z.input<typeof entrySchema>) {
   return runAction(async () => {
-    const { actor } = await authorizeStore(storeId);
+    const { actor } = await authorizeStore(storeId, { presale: true });
     const data = parseInput(entrySchema, input);
     await once(db, { key: data.requestId, action: "finance.create", userId: actor.userId }, (tx) =>
       createEntry(tx, actor, data),
@@ -48,11 +49,25 @@ const entryTextSchema = z.object({ description: requiredText("კომენტ
 
 export async function updateEntryTextAction(storeId: number, entryId: number, input: z.input<typeof entryTextSchema>) {
   return runAction(async () => {
-    const { actor } = await authorizeStore(storeId);
+    const { actor } = await authorizeStore(storeId, { presale: true });
     const data = parseInput(entryTextSchema, input);
     await db.transaction((tx) => updateEntryText(tx, actor, entryId, data));
     refresh();
   }, "შენახულია");
+}
+
+const transferSchema = z.object({ requestId, accountId: id, amount: amount({ required: true }), note: text(2000) });
+
+/** „შიდა გადარიცხვა“: from a presale book to the store's default book. */
+export async function transferToMainAction(storeId: number, input: z.input<typeof transferSchema>) {
+  return runAction(async () => {
+    const { actor } = await authorizeStore(storeId, { presale: true });
+    const data = parseInput(transferSchema, input);
+    await once(db, { key: data.requestId, action: "finance.transfer", userId: actor.userId }, (tx) =>
+      transferToMain(tx, actor, data),
+    );
+    refresh();
+  }, "თანხა გადაირიცხა");
 }
 
 const accountName = requiredText("დასახელება", 100);

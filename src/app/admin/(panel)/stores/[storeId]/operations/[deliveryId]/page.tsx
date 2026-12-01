@@ -25,7 +25,8 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { dec, formatAmount, formatDiscount, formatQty, type Numeric, sum } from "@/lib/money";
 import { storeHref } from "@/lib/routes";
 import { idParam, param } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { requireCustomerVisible } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "ოპერაცია" };
 
@@ -34,9 +35,10 @@ export default async function OperationPage({
   searchParams,
 }: PageProps<"/admin/stores/[storeId]/operations/[deliveryId]">) {
   const { storeId, deliveryId } = await params;
-  const { store, user } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const op = await getOperation(store.id, idParam(deliveryId));
   if (!op) notFound();
+  await requireCustomerVisible(user, op.customer.id);
   const sp = await searchParams;
   const { delivery: d, customer } = op;
   const factor = d.discountFactor ? dec(d.discountFactor) : dec(1);

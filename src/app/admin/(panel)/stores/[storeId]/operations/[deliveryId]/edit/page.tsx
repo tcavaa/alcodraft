@@ -9,15 +9,17 @@ import { formatDate } from "@/lib/dates";
 import { dec } from "@/lib/money";
 import { storeHref } from "@/lib/routes";
 import { idParam } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { requireCustomerVisible } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "ოპერაციის რედაქტირება" };
 
 export default async function EditOperationPage({ params }: PageProps<"/admin/stores/[storeId]/operations/[deliveryId]/edit">) {
   const { storeId, deliveryId } = await params;
-  const { store } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const op = await getOperation(store.id, idParam(deliveryId));
   if (!op) notFound();
+  await requireCustomerVisible(user, op.customer.id);
   const { delivery: d, customer, items } = op;
   if (d.kind !== "delivery") redirect(storeHref(store.id, `operations/${d.id}`));
   const products = await listProductOptions(

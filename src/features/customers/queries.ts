@@ -51,7 +51,8 @@ export interface CustomerListParams {
 
 
 /** Customers with their current debt (old company/index, without the N+1 queries) — all on one page. */
-export async function listCustomers(storeId: number, p: CustomerListParams) {
+/** `scope`: `customerScope(user)` — narrows the list to a presale user's own ობიექტები. */
+export async function listCustomers(storeId: number, p: CustomerListParams, scope?: SQL) {
   const stats = db
     .select({
       customerId: deliveries.customerId,
@@ -63,7 +64,7 @@ export async function listCustomers(storeId: number, p: CustomerListParams) {
     .groupBy(deliveries.customerId)
     .as("stats");
 
-  const conditions: (SQL | undefined)[] = [eq(customers.storeId, storeId), eq(customers.isArchived, p.archived)];
+  const conditions: (SQL | undefined)[] = [eq(customers.storeId, storeId), eq(customers.isArchived, p.archived), scope];
   if (p.q) {
     const like = likePattern(p.q);
     conditions.push(
@@ -116,6 +117,8 @@ export async function listCustomers(storeId: number, p: CustomerListParams) {
         color: customers.color,
         debt,
         lastDate: stats.lastDate,
+        /** Set when a presale user added the ობიექტი. */
+        addedBy: sql<string | null>`(select coalesce(nullif(u.name, ''), u.email) from ${users} u where u.id = ${customers.createdById} and u.role = 'presale')`,
       })
       .from(customers)
       .leftJoin(stats, eq(stats.customerId, customers.id))
@@ -134,7 +137,7 @@ export async function listCustomers(storeId: number, p: CustomerListParams) {
   return { rows, ...totals };
 }
 
-export const countCustomers = (storeId: number) => countByArchived(customers, storeId);
+export const countCustomers = (storeId: number, scope?: SQL) => countByArchived(customers, storeId, scope);
 
 export async function getCustomer(storeId: number, customerId: number) {
   const [customer] = await db
@@ -142,6 +145,12 @@ export async function getCustomer(storeId: number, customerId: number) {
     .from(customers)
     .where(and(eq(customers.id, customerId), eq(customers.storeId, storeId)));
   if (!customer) return null;
+  const [addedBy] = customer.createdById
+    ? await db
+        .select({ name: sql<string>`coalesce(nullif(${users.name}, ''), ${users.email})` })
+        .from(users)
+        .where(and(eq(users.id, customer.createdById), eq(users.role, "presale")))
+    : [];
   const [stats] = await db
     .select({
       debt: debtSumOrZero,
@@ -157,7 +166,7 @@ export async function getCustomer(storeId: number, customerId: number) {
     .select({ openOrders: count() })
     .from(orders)
     .where(and(eq(orders.customerId, customerId), eq(orders.status, "open")));
-  return { customer, stats, openOrders };
+  return { customer, stats, openOrders, addedBy: addedBy?.name ?? null };
 }
 
 /** Old distribution/index: every operation with the debt right after it. */

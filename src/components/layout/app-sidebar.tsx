@@ -35,13 +35,13 @@ import {
 } from "@/components/ui/sidebar";
 import { logoutAction } from "@/features/auth/actions";
 
-import { ADMIN_NAV, GLOBAL_NAV, STORE_NAV, storeHref } from "./nav";
+import { ADMIN_NAV, GLOBAL_NAV, type NavRole, storeHref, storeNavFor } from "./nav";
 import { useCurrentStoreId } from "./use-current-store";
 
 export interface SidebarUser {
   name: string;
   email: string;
-  role: "super_admin" | "user";
+  role: NavRole;
 }
 
 export interface SidebarStore {
@@ -77,7 +77,7 @@ export function AppSidebar({ user, stores }: { user: SidebarUser; stores: Sideba
 
       <SidebarContent className="pb-4">
         {current
-          ? STORE_NAV.map((group) => (
+          ? storeNavFor(user.role).map((group) => (
               <SidebarGroup key={group.label}>
                 <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
                 <SidebarMenu>
@@ -228,7 +228,7 @@ function UserMenu({ user, onNavigate }: { user: SidebarUser; onNavigate: () => v
               <span className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{user.name || user.email}</span>
                 <span className="truncate text-xs text-sidebar-foreground/55">
-                  {user.role === "super_admin" ? "სუპერ ადმინი" : user.email}
+                  {user.role === "super_admin" ? "სუპერ ადმინი" : user.role === "presale" ? "პრისეილი" : user.email}
                 </span>
               </span>
               <ChevronsUpDown className="ml-auto size-4 opacity-60" />

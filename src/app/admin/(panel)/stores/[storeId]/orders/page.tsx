@@ -13,7 +13,8 @@ import { OrdersTable } from "@/features/sales/components/orders-table";
 import { listCustomerFilterOptions, listOrders, ORDER_SORTS } from "@/features/sales/queries";
 import { storeHref } from "@/lib/routes";
 import { enumParam, intParam, pageParam, param, sortParam } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { customerScope } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "შეკვეთები" };
 
@@ -21,7 +22,8 @@ const PAGE_SIZE = 50;
 
 export default async function OrdersPage({ params, searchParams }: PageProps<"/admin/stores/[storeId]/orders">) {
   const { storeId } = await params;
-  const { store } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
+  const scope = customerScope(user);
   const sp = await searchParams;
   const view = param(sp, "view") === "history" ? "history" : "open";
   const historyStatus = view === "history" ? enumParam(sp, "status", ["completed", "cancelled"] as const) : undefined;
@@ -35,8 +37,8 @@ export default async function OrdersPage({ params, searchParams }: PageProps<"/a
       sort: sortParam(sp, ORDER_SORTS),
       page,
       pageSize: PAGE_SIZE,
-    }),
-    listCustomerFilterOptions([store.id], "orders"),
+    }, scope),
+    listCustomerFilterOptions([store.id], "orders", scope),
   ]);
   const pathname = storeHref(store.id, "orders");
 

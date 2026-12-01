@@ -9,7 +9,8 @@ import { CustomerFilter } from "@/features/sales/components/customer-filter";
 import { OrdersTable } from "@/features/sales/components/orders-table";
 import { listCustomerFilterOptions, listOrders, ORDER_SORTS } from "@/features/sales/queries";
 import { intParam, pageParam, param, sortParam } from "@/lib/search-params";
-import { getMyStores } from "@/server/auth/dal";
+import { getMyStores, requireUser } from "@/server/auth/dal";
+import { customerScope } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "ყველა შეკვეთა" };
 
@@ -17,6 +18,7 @@ const PAGE_SIZE = 50;
 
 /** Old orders/all: open orders of every store the user can open, newest first. */
 export default async function AllOrdersPage({ searchParams }: PageProps<"/admin/orders">) {
+  const scope = customerScope(await requireUser());
   const stores = (await getMyStores()).filter((s) => !s.isArchived);
   const sp = await searchParams;
   const page = pageParam(sp);
@@ -30,8 +32,8 @@ export default async function AllOrdersPage({ searchParams }: PageProps<"/admin/
       sort: sortParam(sp, ORDER_SORTS),
       page,
       pageSize: PAGE_SIZE,
-    }),
-    listCustomerFilterOptions(storeIds, "open-orders"),
+    }, scope),
+    listCustomerFilterOptions(storeIds, "open-orders", scope),
   ]);
   return (
     <>

@@ -11,11 +11,13 @@ import { sessions, users } from "@/server/db/schema";
 
 import { SESSION_COOKIE, SESSION_TOUCH_INTERVAL_MS, SESSION_TTL_MS } from "./constants";
 
+export type UserRole = "super_admin" | "user" | "presale";
+
 export interface SessionUser {
   id: number;
   email: string;
   name: string;
-  role: "super_admin" | "user";
+  role: UserRole;
 }
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");

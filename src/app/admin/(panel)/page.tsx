@@ -23,17 +23,21 @@ export default async function OverviewPage() {
   const stores = active.filter((s) => !hidden.has(s.id));
   const hiddenStores = active.filter((s) => hidden.has(s.id));
   const today = todayIso();
-  const kpis = await getStoreKpis(
-    stores.map((s) => s.id),
-    today,
-  );
+  // Store-wide numbers (sales, receivables, cash) are not for presale users.
+  const presale = user.role === "presale";
+  const kpis = presale
+    ? new Map<number, StoreKpis>()
+    : await getStoreKpis(
+        stores.map((s) => s.id),
+        today,
+      );
 
   return (
     <>
       <PageHeader
         eyebrow={formatDate(today)}
         title={`გამარჯობა${user.name ? `, ${user.name}` : ""}`}
-        description="ყველა მაღაზიის დღევანდელი მდგომარეობა ერთ ეკრანზე."
+        description={presale ? "თქვენი მაღაზიები." : "ყველა მაღაზიის დღევანდელი მდგომარეობა ერთ ეკრანზე."}
       />
       {active.length === 0 ? (
         <EmptyState
@@ -49,9 +53,24 @@ export default async function OverviewPage() {
             </p>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-              {stores.map((store) => (
-                <StoreCard key={store.id} id={store.id} name={store.name} kpis={kpis.get(store.id)!} />
-              ))}
+              {stores.map((store) =>
+                presale ? (
+                  <Link
+                    key={store.id}
+                    href={storeHref(store.id, "customers")}
+                    className="group flex items-center justify-between gap-3 rounded-2xl border bg-card p-5 shadow-xs transition-all hover:border-gold/50 hover:shadow-md"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">მაღაზია</div>
+                      <h2 className="truncate text-lg font-semibold">{store.name}</h2>
+                      <div className="mt-1 text-sm text-muted-foreground">ობიექტები, შეკვეთები, სალარო</div>
+                    </div>
+                    <ArrowUpRight className="size-4 text-muted-foreground group-hover:text-gold-strong" />
+                  </Link>
+                ) : (
+                  <StoreCard key={store.id} id={store.id} name={store.name} kpis={kpis.get(store.id)!} />
+                ),
+              )}
             </div>
           )}
           {hiddenStores.length ? (

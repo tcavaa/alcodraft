@@ -6,7 +6,7 @@ import type { SortState } from "@/lib/sort";
 import { db } from "@/server/db";
 import { likePattern } from "@/server/db/expressions";
 import { by } from "@/server/db/order";
-import { auditLog, customers, deliveries, products, stores, userStores, users } from "@/server/db/schema";
+import { auditLog, customers, deliveries, products, stores, userCustomers, userStores, users } from "@/server/db/schema";
 
 export async function listStoresAdmin() {
   const [rows, userCounts, customerCounts, productCounts, deliveryStats] = await Promise.all([
@@ -75,9 +75,29 @@ export async function getUserAdmin(userId: number) {
     .from(users)
     .where(eq(users.id, userId));
   if (!user) return null;
-  const storeRows = await db.select({ storeId: userStores.storeId }).from(userStores).where(eq(userStores.userId, userId));
-  return { ...user, storeIds: storeRows.map((r) => r.storeId) };
+  const [storeRows, customerRows] = await Promise.all([
+    db.select({ storeId: userStores.storeId }).from(userStores).where(eq(userStores.userId, userId)),
+    db.select({ customerId: userCustomers.customerId }).from(userCustomers).where(eq(userCustomers.userId, userId)),
+  ]);
+  return { ...user, storeIds: storeRows.map((r) => r.storeId), customerIds: customerRows.map((r) => r.customerId) };
 }
+
+/** Every active ობიექტი, for the presale access picker on the user form. */
+export async function listCustomerOptionsAdmin() {
+  return db
+    .select({
+      id: customers.id,
+      storeId: customers.storeId,
+      name: customers.name,
+      address: customers.address,
+      createdById: customers.createdById,
+    })
+    .from(customers)
+    .where(eq(customers.isArchived, false))
+    .orderBy(asc(customers.name), asc(customers.id));
+}
+
+export type CustomerAccessOption = Awaited<ReturnType<typeof listCustomerOptionsAdmin>>[number];
 
 export async function listStoreOptions() {
   return db

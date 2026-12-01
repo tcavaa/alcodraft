@@ -11,7 +11,7 @@ import {
   applyStockDeltas,
   assertProductsAvailable,
   customerDebt,
-  defaultAccountId,
+  cashAccountId,
   lockProducts,
   nextNumber,
   requireCustomerInStore,
@@ -49,6 +49,8 @@ import {
 export interface Actor {
   userId: number;
   storeId: number;
+  /** A presale user: limited to their ობიექტები (checked by the action), paid into their own book. */
+  presale?: boolean;
 }
 
 type UploadStatus = "pending" | "uploaded";
@@ -187,7 +189,7 @@ async function insertDelivery(tx: Tx, actor: Actor, args: InsertDeliveryArgs) {
   if (paymentHitsCashBook(args.method, args.paid)) {
     await tx.insert(financeEntries).values({
       storeId: actor.storeId,
-      accountId: await defaultAccountId(tx, actor.storeId),
+      accountId: await cashAccountId(tx, actor.storeId, actor.userId),
       entryDate: todayIso(),
       kind: "delivery",
       ...cashAmounts(args.paid),
@@ -270,7 +272,7 @@ async function removeCashEntry(tx: Tx, entry: typeof financeEntries.$inferSelect
 async function reconcileCash(
   tx: Tx,
   actor: Actor,
-  delivery: { id: number; number: number },
+  delivery: { id: number; number: number; createdById: number | null },
   customerName: string,
   before: { paid: Decimal; method: PaymentMethod | null },
   after: { paid: Decimal; method: PaymentMethod | null },
@@ -295,7 +297,8 @@ async function reconcileCash(
   if (delta.isZero()) return;
   await tx.insert(financeEntries).values({
     storeId: actor.storeId,
-    accountId: await defaultAccountId(tx, actor.storeId),
+    // The book of whoever collected the money (a presale user's own book), not the editor's.
+    accountId: await cashAccountId(tx, actor.storeId, delivery.createdById),
     entryDate: todayIso(),
     kind: "manual",
     ...cashAmounts(delta),

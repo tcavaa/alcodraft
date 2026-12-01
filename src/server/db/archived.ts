@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, type SQL } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 
 import { db } from "./index";
@@ -9,11 +9,12 @@ import { db } from "./index";
 export async function countByArchived(
   table: PgTable & { storeId: AnyPgColumn; isArchived: AnyPgColumn },
   storeId: number,
+  extra?: SQL,
 ): Promise<{ active: number; archived: number }> {
   const rows = await db
     .select({ archived: table.isArchived, n: count() })
     .from(table)
-    .where(eq(table.storeId, storeId))
+    .where(and(eq(table.storeId, storeId), extra))
     .groupBy(table.isArchived);
   return { active: rows.find((r) => !r.archived)?.n ?? 0, archived: rows.find((r) => r.archived)?.n ?? 0 };
 }

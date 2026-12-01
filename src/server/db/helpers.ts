@@ -7,7 +7,7 @@ import { ActionError } from "@/server/action";
 
 import { debtSumOrZero } from "./expressions";
 import type { DbOrTx, Tx } from "./index";
-import { customers, deliveries, financeAccounts, products, stores } from "./schema";
+import { customers, deliveries, financeAccounts, products, stores, users } from "./schema";
 
 type Counter = "delivery" | "order" | "receipt";
 
@@ -44,6 +44,23 @@ export async function defaultAccountId(dbx: DbOrTx, storeId: number): Promise<nu
     .limit(1);
   if (!fallback) throw new ActionError("მაღაზიას სალარო არ აქვს.");
   return fallback.id;
+}
+
+/**
+ * The cash book a payment collected by `userId` goes to: a presale user's own book in the store,
+ * otherwise the store's default book.
+ */
+export async function cashAccountId(dbx: DbOrTx, storeId: number, userId: number | null): Promise<number> {
+  if (userId !== null) {
+    const [own] = await dbx
+      .select({ id: financeAccounts.id })
+      .from(financeAccounts)
+      .innerJoin(users, eq(users.id, financeAccounts.ownerUserId))
+      .where(and(eq(financeAccounts.storeId, storeId), eq(financeAccounts.ownerUserId, userId), eq(users.role, "presale")))
+      .limit(1);
+    if (own) return own.id;
+  }
+  return defaultAccountId(dbx, storeId);
 }
 
 /** Current debt of a customer = Σ(total − paid + correction) over all operations. */

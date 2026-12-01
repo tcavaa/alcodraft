@@ -37,7 +37,8 @@ import { dec, formatQty, sum } from "@/lib/money";
 import { storeHref } from "@/lib/routes";
 import { enumParam, idParam, pageParam, param, type SearchParams, sortParam } from "@/lib/search-params";
 import { sortRows } from "@/lib/sort";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { requireCustomerVisible } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "ობიექტი" };
 
@@ -48,10 +49,12 @@ export default async function CustomerPage({
   searchParams,
 }: PageProps<"/admin/stores/[storeId]/customers/[customerId]">) {
   const { storeId, customerId } = await params;
-  const { store, user } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const data = await getCustomer(store.id, idParam(customerId));
   if (!data) notFound();
-  const { customer, stats, openOrders } = data;
+  await requireCustomerVisible(user, data.customer.id);
+  const { customer, stats, openOrders, addedBy } = data;
+  const presale = user.role === "presale";
   const sp = await searchParams;
   const tab = enumParam(sp, "tab", ["summary", "counts"] as const) ?? "operations";
   const page = pageParam(sp);
@@ -85,11 +88,12 @@ export default async function CustomerPage({
                 <MapPin className="size-3.5" /> {customer.address}
               </span>
             ) : null}
+            {addedBy && !presale ? <Badge variant="outline">დაამატა: {addedBy}</Badge> : null}
           </span>
         }
         actions={
           <>
-            <DebtAdjustmentDialog storeId={store.id} customerId={customer.id} currentDebt={stats.debt} />
+            {presale ? null : <DebtAdjustmentDialog storeId={store.id} customerId={customer.id} currentDebt={stats.debt} />}
             {/* A customer in the trash can't get new operations or orders — restore first. */}
             {!customer.isArchived ? (
               <>
@@ -130,6 +134,7 @@ export default async function CustomerPage({
               name={customer.name}
               archived={customer.isArchived}
               canDelete={user.role === "super_admin"}
+              canArchive={!presale}
             />
           </>
         }

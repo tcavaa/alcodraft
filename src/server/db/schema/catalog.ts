@@ -117,6 +117,8 @@ export const customers = app
       comment: text().notNull().default(""),
       color: customerColor(),
       isArchived: boolean().notNull().default(false),
+      /** Who added the ობიექტი (new; null for everything created before). */
+      createdById: integer().references(() => users.id, { onDelete: "set null" }),
       legacyId: integer(),
       ...timestamps(),
     },

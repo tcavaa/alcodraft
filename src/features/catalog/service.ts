@@ -21,6 +21,7 @@ import {
   stockReceiptItems,
   stockReceipts,
   suppliers,
+  userCustomers,
 } from "@/server/db/schema";
 
 import { CUSTOMER_COLOR_LABEL, type CustomerColor } from "../customers/colors";
@@ -215,6 +216,9 @@ async function lockSupplier(tx: Tx, actor: Actor, supplierId: number) {
   return row;
 }
 
+/** One-off purchases: every store has it, and its receipt form lists every product. */
+export const OTHER_SUPPLIER = "სხვა მომწოდებელი";
+
 export async function createSupplier(tx: Tx, actor: Actor, input: { name: string; isReturns: boolean }) {
   const [row] = await tx
     .insert(suppliers)
@@ -319,8 +323,10 @@ async function lockCustomer(tx: Tx, actor: Actor, customerId: number) {
 export async function createCustomer(tx: Tx, actor: Actor, input: CustomerInput) {
   const [row] = await tx
     .insert(customers)
-    .values({ storeId: actor.storeId, ...customerValues(input) })
+    .values({ storeId: actor.storeId, createdById: actor.userId, ...customerValues(input) })
     .returning({ id: customers.id });
+  // A presale user only sees the ობიექტები on their list — the one they add joins it.
+  if (actor.presale) await tx.insert(userCustomers).values({ userId: actor.userId, customerId: row.id });
   await audit(tx, {
     storeId: actor.storeId,
     userId: actor.userId,

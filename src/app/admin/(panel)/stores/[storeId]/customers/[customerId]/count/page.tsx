@@ -9,16 +9,18 @@ import { getCustomer, getCustomerShelf } from "@/features/customers/queries";
 import { formatDate, todayIso } from "@/lib/dates";
 import { storeHref } from "@/lib/routes";
 import { idParam } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { requireCustomerVisible } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "განაშთვა" };
 
 /** „განაშთვა“: count what is left on the customer's shelf. */
 export default async function CustomerCountPage({ params }: PageProps<"/admin/stores/[storeId]/customers/[customerId]/count">) {
   const { storeId, customerId } = await params;
-  const { store } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
   const data = await getCustomer(store.id, idParam(customerId));
   if (!data) notFound();
+  await requireCustomerVisible(user, data.customer.id);
   const { customer } = data;
   const back = storeHref(store.id, `customers/${customer.id}`);
   if (customer.isArchived) redirect(back);

@@ -7,6 +7,7 @@ import { type Decimal, dec, formatAmount, toDb } from "@/lib/money";
 import { ActionError } from "@/server/action";
 import { audit } from "@/server/audit";
 import type { Tx } from "@/server/db";
+import { cashSumOrZero } from "@/server/db/expressions";
 import { defaultAccountId } from "@/server/db/helpers";
 import { employees, financeAccounts, financeEntries, suppliers, wageAccruals } from "@/server/db/schema";
 
@@ -17,7 +18,8 @@ async function requireAccount(tx: Tx, actor: Actor, accountId: number) {
     .select()
     .from(financeAccounts)
     .where(and(eq(financeAccounts.id, accountId), eq(financeAccounts.storeId, actor.storeId)));
-  if (!row) throw new ActionError("სალარო ვერ მოიძებნა.");
+  // A presale user works only with their own book.
+  if (!row || (actor.presale && row.ownerUserId !== actor.userId)) throw new ActionError("სალარო ვერ მოიძებნა.");
   return row;
 }
 
@@ -68,6 +70,7 @@ export async function updateEntryText(
     .where(and(eq(financeEntries.id, entryId), eq(financeEntries.storeId, actor.storeId)))
     .for("update");
   if (!entry) throw new ActionError("ჩანაწერი ვერ მოიძებნა.");
+  if (actor.presale) await requireAccount(tx, actor, entry.accountId);
   if (entry.description === input.description && entry.note === input.note) return;
   await tx.update(financeEntries).set(input).where(eq(financeEntries.id, entryId));
   await audit(tx, {
@@ -134,6 +137,60 @@ export async function deleteEntry(tx: Tx, actor: Actor, entryId: number, expecte
     }`,
     details: { entry, keptCorrection },
   });
+}
+
+// ── „შიდა გადარიცხვა“ (new) ─────────────────────────────────────────────────
+
+export const TRANSFER_LABEL = "შიდა გადარიცხვა";
+
+/**
+ * A presale user hands collected money over: the amount leaves their book (expense) and enters the
+ * store's default book (income), both rows in one transaction. Never more than the book holds.
+ */
+export async function transferToMain(
+  tx: Tx,
+  actor: Actor,
+  input: { accountId: number; amount: Decimal; note: string },
+) {
+  if (!input.amount.isPositive() || input.amount.isZero()) throw new ActionError("შეიყვანეთ თანხა.");
+  const from = await requireAccount(tx, actor, input.accountId);
+  if (from.ownerUserId === null) throw new ActionError("გადარიცხვა მხოლოდ პრისეილის სალაროდან კეთდება.");
+  // Serializes transfers out of this book, so two at once can't both pass the balance check.
+  await tx.select({ id: financeAccounts.id }).from(financeAccounts).where(eq(financeAccounts.id, from.id)).for("update");
+  const [{ balance }] = await tx
+    .select({ balance: cashSumOrZero })
+    .from(financeEntries)
+    .where(eq(financeEntries.accountId, from.id));
+  if (input.amount.greaterThan(dec(balance))) {
+    throw new ActionError(`სალაროში მხოლოდ ${formatAmount(balance)} ₾ არის.`, { amount: "ბალანსზე მეტია" });
+  }
+  const toId = await defaultAccountId(tx, actor.storeId);
+  const [to] = await tx.select().from(financeAccounts).where(eq(financeAccounts.id, toId));
+  const common = {
+    storeId: actor.storeId,
+    entryDate: todayIso(),
+    kind: "transfer" as const,
+    note: input.note,
+    createdById: actor.userId,
+  };
+  const [out] = await tx
+    .insert(financeEntries)
+    .values({ ...common, accountId: from.id, amountOut: toDb(input.amount), description: `${TRANSFER_LABEL} → ${to.name}` })
+    .returning({ id: financeEntries.id });
+  const [into] = await tx
+    .insert(financeEntries)
+    .values({ ...common, accountId: to.id, amountIn: toDb(input.amount), description: `${TRANSFER_LABEL} — ${from.name}` })
+    .returning({ id: financeEntries.id });
+  await audit(tx, {
+    storeId: actor.storeId,
+    userId: actor.userId,
+    action: "finance.transfer",
+    entityType: "finance_entry",
+    entityId: out.id,
+    summary: `${TRANSFER_LABEL}: ${from.name} → ${to.name}, ${formatAmount(input.amount)} ₾`,
+    details: { fromEntryId: out.id, toEntryId: into.id },
+  });
+  return { fromEntryId: out.id, toEntryId: into.id };
 }
 
 // ── Cash books (accounts) ───────────────────────────────────────────────────

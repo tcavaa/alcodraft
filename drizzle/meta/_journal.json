@@ -71,6 +71,13 @@
       "when": 1791757965552,
       "tag": "0009_phones_product_category",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796126997765,
+      "tag": "0010_presale_and_other_supplier",
+      "breakpoints": true
     }
   ]
 }

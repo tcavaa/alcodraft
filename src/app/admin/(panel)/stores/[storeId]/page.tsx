@@ -11,6 +11,7 @@ import {
   Wallet,
 } from "lucide-react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 
 import { storeHref } from "@/components/layout/nav";
@@ -39,13 +40,15 @@ import { formatDate, formatMonth, todayIso } from "@/lib/dates";
 import { formatQty } from "@/lib/money";
 import { enumParam } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
 
 export const metadata: Metadata = { title: "დაფა" };
 
 export default async function StoreDashboardPage({ params, searchParams }: PageProps<"/admin/stores/[storeId]">) {
   const { storeId } = await params;
-  const { store } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
+  // The dashboard shows store-wide numbers; a presale user starts on their ობიექტები.
+  if (user.role === "presale") redirect(storeHref(store.id, "customers"));
   const sp = await searchParams;
   const topPeriod = enumParam(sp, "top", TOP_PERIOD_VALUES) ?? "30d";
   const clientsPeriod = enumParam(sp, "clients", TOP_PERIOD_VALUES) ?? "30d";

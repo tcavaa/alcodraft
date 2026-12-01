@@ -13,12 +13,15 @@ export function CustomerRowMenu({
   name,
   archived,
   canDelete,
+  canArchive = true,
 }: {
   storeId: number;
   customerId: number;
   name: string;
   archived: boolean;
   canDelete: boolean;
+  /** False for presale users: they can't move an ობიექტი to the trash. */
+  canArchive?: boolean;
 }) {
   const items: RowMenuItem[] = [
     // A customer in the trash can't get new operations or orders — restore first.
@@ -39,8 +42,11 @@ export function CustomerRowMenu({
           },
         ] satisfies RowMenuItem[])),
     { type: "link", label: "რედაქტირება", href: storeHref(storeId, `customers/${customerId}/edit`), icon: <Pencil /> },
-    { type: "separator" },
-    ...archiveMenuItems({
+  ];
+  if (canArchive) {
+    items.push(
+      { type: "separator" },
+      ...archiveMenuItems({
       name,
       archived,
       archive: () => setCustomerArchivedAction(storeId, customerId, true),
@@ -53,7 +59,8 @@ export function CustomerRowMenu({
             description: "წაიშლება მხოლოდ თუ ობიექტს არცერთი ოპერაცია ან შეკვეთა არ აქვს.",
           }
         : undefined,
-    }),
-  ];
+      }),
+    );
+  }
   return <RowMenu items={items} label={`${name} — მოქმედებები`} />;
 }

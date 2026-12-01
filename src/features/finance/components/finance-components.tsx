@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, HandCoins, Pencil, Plus } from "lucide-react";
+import { ArrowRightLeft, Banknote, HandCoins, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { AmountNoteForm } from "@/components/forms/amount-note-form";
@@ -34,6 +34,7 @@ import {
   payWageAction,
   renameAccountAction,
   setEmployeeArchivedAction,
+  transferToMainAction,
   updateEntryTextAction,
 } from "../actions";
 
@@ -120,6 +121,103 @@ export function AddEntryDialog({ storeId, accountId, accountName }: { storeId: n
           <Button onClick={submit} disabled={pending}>
             {pending ? <Spinner /> : null}
             დამატება
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** „შიდა გადარიცხვა“: hands money from a presale book over to the store's main book. */
+export function TransferDialog({
+  storeId,
+  accountId,
+  accountName,
+  balance,
+  mainName,
+}: {
+  storeId: number;
+  accountId: number;
+  accountName: string;
+  balance: string;
+  mainName: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const requestId = useRequestId();
+  const { run, pending, errors } = useServerAction();
+  const value = parseAmount(amount || "0");
+  const tooMuch = value ? value.greaterThan(balance) : false;
+  const left = value ? dec(balance).minus(value) : dec(balance);
+
+  const submit = () =>
+    run(() => transferToMainAction(storeId, { accountId, amount, note, requestId: requestId.current() }), {
+      onSuccess: () => {
+        requestId.renew();
+        setOpen(false);
+        setAmount("");
+        setNote("");
+      },
+    });
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (pending) return;
+        setOpen(o);
+        // Opens with the whole balance: the usual end-of-day hand-over.
+        if (o && dec(balance).isPositive()) setAmount(dec(balance).toString());
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          <ArrowRightLeft />
+          შიდა გადარიცხვა
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>შიდა გადარიცხვა</DialogTitle>
+          <DialogDescription>
+            {accountName} → {mainName}. თანხა აკლდება ამ სალაროს და ემატება მთავარს.
+          </DialogDescription>
+        </DialogHeader>
+        <FieldGroup>
+          <Field data-invalid={Boolean(errors.amount) || tooMuch}>
+            <FieldLabel htmlFor="t-amount">თანხა (₾)</FieldLabel>
+            <Input
+              id="t-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0"
+              className="text-right tabular-nums"
+              autoFocus
+            />
+            {errors.amount ? <FieldError>{errors.amount}</FieldError> : null}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="t-note">შენიშვნა</FieldLabel>
+            <Input id="t-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="მაგ.: დღის ჩაბარება" />
+          </Field>
+          <p className="text-sm text-muted-foreground">
+            ბალანსი: {formatMoney(balance)} ·{" "}
+            {tooMuch ? (
+              <span className="text-destructive">ბალანსზე მეტია</span>
+            ) : (
+              <>გადარიცხვის შემდეგ: {formatMoney(left)}</>
+            )}
+          </p>
+        </FieldGroup>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+            გაუქმება
+          </Button>
+          <Button onClick={submit} disabled={pending || !value || value.isZero() || tooMuch}>
+            {pending ? <Spinner /> : null}
+            გადარიცხვა
           </Button>
         </DialogFooter>
       </DialogContent>

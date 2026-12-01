@@ -22,7 +22,8 @@ import { formatDate } from "@/lib/dates";
 import { formatQty } from "@/lib/money";
 import { storeHref } from "@/lib/routes";
 import { dateRangeParam, enumParam, intParam, pageParam, param, sortParam } from "@/lib/search-params";
-import { requireStore } from "@/server/auth/dal";
+import { requireSalesStore } from "@/server/auth/dal";
+import { customerScope } from "@/server/auth/scope";
 
 export const metadata: Metadata = { title: "ოპერაციები" };
 
@@ -30,7 +31,8 @@ const PAGE_SIZE = 50;
 
 export default async function OperationsPage({ params, searchParams }: PageProps<"/admin/stores/[storeId]/operations">) {
   const { storeId } = await params;
-  const { store } = await requireStore(storeId);
+  const { store, user } = await requireSalesStore(storeId);
+  const scope = customerScope(user);
   const sp = await searchParams;
   const page = pageParam(sp);
   const method = enumParam(sp, "method", ["cash", "card", "back"] as const);
@@ -47,8 +49,8 @@ export default async function OperationsPage({ params, searchParams }: PageProps
       sort: sortParam(sp, OPERATION_SORTS),
       page,
       pageSize: PAGE_SIZE,
-    }),
-    listCustomerFilterOptions([store.id], "deliveries"),
+    }, scope),
+    listCustomerFilterOptions([store.id], "deliveries", scope),
   ]);
   const pathname = storeHref(store.id, "operations");
 

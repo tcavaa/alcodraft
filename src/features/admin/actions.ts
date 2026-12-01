@@ -70,13 +70,19 @@ const userSchema = z.object({
     .optional()
     .transform((v) => (v ?? "").trim())
     .pipe(z.string().max(120)),
-  role: z.enum(["super_admin", "user"]),
+  role: z.enum(["super_admin", "user", "presale"]),
   isActive: checkbox(),
   storeIds: z
     .union([z.string(), z.array(z.string())])
     .optional()
     .transform((v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]))
     .pipe(z.array(z.string().regex(/^\d{1,10}$/, "არასწორი მაღაზია").transform(Number).pipe(z.number().int().positive().max(MAX_ID))).max(500)),
+  /** Presale: the ობიექტები the user may see. */
+  customerIds: z
+    .union([z.string(), z.array(z.string())])
+    .optional()
+    .transform((v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]))
+    .pipe(z.array(z.string().regex(/^\d{1,10}$/, "არასწორი ობიექტი").transform(Number).pipe(z.number().int().positive().max(MAX_ID))).max(20_000)),
 });
 
 export async function createUserAction(_prev: unknown, formData: FormData): Promise<ActionResult> {

@@ -13,13 +13,14 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { dec } from "@/lib/money";
 import { ActionError } from "@/server/action";
+import { canSeeCustomer } from "@/server/auth/scope";
 import type { Tx } from "@/server/db";
 import { customerDebt } from "@/server/db/helpers";
 import { once } from "@/server/db/once";
 import { createPool } from "@/server/db/pool";
 import * as s from "@/server/db/schema";
 
-import { createStore } from "../admin/service";
+import { createStore, createUser, updateUser } from "../admin/service";
 import {
   adjustProductStock,
   createCustomer,
@@ -29,7 +30,7 @@ import {
   setProductActive,
   setProductArchived,
 } from "../catalog/service";
-import { accrueWage, createEmployee, deleteEntry, paySupplier, payWage, updateEmployee } from "../finance/service";
+import { accrueWage, createEmployee, deleteEntry, paySupplier, payWage, transferToMain, updateEmployee } from "../finance/service";
 import { createReceipt, deleteReceipt } from "../stock/service";
 import {
   completeOrder,
@@ -553,6 +554,120 @@ describe.skipIf(!enabled)("money & stock flows (rolled back)", () => {
       await createCustomerReturn(tx, actor, { customerId: customer.id, lines: [{ productId: p2.id, unitPrice: dec(20), quantity: 1 }], comment: "" });
       expect(await stock(p2.id)).toBe(45);
       expect(store.id).toBeGreaterThan(0);
+    });
+  });
+  it("gives every new store the „სხვა მომწოდებელი“ supplier that lists all products", async () => {
+    await inRollback(async (tx, { store }) => {
+      const rows = await tx
+        .select()
+        .from(s.suppliers)
+        .where(and(eq(s.suppliers.storeId, store.id), eq(s.suppliers.name, "სხვა მომწოდებელი")));
+      expect(rows).toHaveLength(1);
+      expect(rows[0].isReturns).toBe(true);
+      expect(rows[0].isCustomerReturns).toBe(false);
+    });
+  });
+
+  it("presale: own ობიექტები, own cash book, transfer to the main book", async () => {
+    await inRollback(async (tx, { user: admin, store, actor }) => {
+      const balance = async (accountId: number) =>
+        dec(
+          (
+            await tx
+              .select({
+                b: sql<string>`coalesce(sum(${s.financeEntries.amountIn} - ${s.financeEntries.amountOut} + ${s.financeEntries.adjustmentAmount}), 0)`,
+              })
+              .from(s.financeEntries)
+              .where(eq(s.financeEntries.accountId, accountId))
+          )[0].b,
+        ).toString();
+      const customer = (name: string) => ({ name, address: "", taxId: "", phones: [] });
+      const mine = await createCustomer(tx, actor, customer("Mine"));
+      const other = await createCustomer(tx, actor, customer("Other"));
+      const supplier = await createSupplier(tx, actor, { name: "S", isReturns: false });
+      const product = await createProduct(tx, actor, { name: "Wine", supplierId: supplier.id, salePrice: dec(10), purchasePrice: dec(5), comment: "", category: null });
+      await createReceipt(tx, actor, { supplierId: supplier.id, lines: [{ productId: product.id, quantity: 100, unitCost: dec(5) }], comment: "" });
+
+      // The super admin creates the presale user with one ობიექტი: a cash book opens in the store.
+      const input = {
+        email: `presale-${randomUUID()}@example.invalid`,
+        name: "Nika",
+        role: "presale" as const,
+        isActive: true,
+        storeIds: [store.id],
+        customerIds: [mine.id],
+      };
+      const presale = await createUser(tx, admin.id, { ...input, password: "password-123" });
+      const viewer = { id: presale.id, role: "presale" as const };
+      const books = await tx.select().from(s.financeAccounts).where(eq(s.financeAccounts.storeId, store.id));
+      const main = books.find((b) => b.isDefault)!;
+      const own = books.find((b) => b.ownerUserId === presale.id)!;
+      expect(books).toHaveLength(2);
+      expect(own.name).toBe("პრისეილი — Nika");
+      expect(own.isDefault).toBe(false);
+
+      // Sees only the given ობიექტი; a super admin sees both.
+      expect(await canSeeCustomer(viewer, mine.id, tx)).toBe(true);
+      expect(await canSeeCustomer(viewer, other.id, tx)).toBe(false);
+      expect(await canSeeCustomer({ id: admin.id, role: "super_admin" }, other.id, tx)).toBe(true);
+      // An ობიექტი outside the user's stores can't be given.
+      const elsewhere = await createStore(tx, admin.id, { name: "ELSEWHERE" });
+      const foreign = await createCustomer(tx, { userId: admin.id, storeId: elsewhere.id }, customer("Foreign"));
+      await failsInSavepoint(tx, (inner) => updateUser(inner, admin.id, presale.id, { ...input, customerIds: [mine.id, foreign.id] }));
+
+      // The one they add joins their list and remembers who added it.
+      const presaleActor = { userId: presale.id, storeId: store.id, presale: true };
+      const added = await createCustomer(tx, presaleActor, customer("Added"));
+      expect(await canSeeCustomer(viewer, added.id, tx)).toBe(true);
+      const [addedRow] = await tx.select().from(s.customers).where(eq(s.customers.id, added.id));
+      expect(addedRow.createdById).toBe(presale.id);
+
+      // Their payment lands in their own book; the main book doesn't move.
+      const line = { productId: product.id, price: "10", quantity: 4, giftQty: 0, leftoverQty: 0 };
+      const sale = { lines: [line], discountFactor: "1" as const, paymentMethod: "cash" as const, hasWaybill: false, comment: "" };
+      const d1 = await createDelivery(tx, presaleActor, { ...sale, customerId: mine.id, paidAmount: dec(40) });
+      expect(await balance(own.id)).toBe("40");
+      expect(await balance(main.id)).toBe("0");
+      // A super admin's own sale goes to the main book as before.
+      await createDelivery(tx, actor, { ...sale, customerId: other.id, paidAmount: dec(15) });
+      expect(await balance(main.id)).toBe("15");
+      expect(await balance(own.id)).toBe("40");
+      // A super admin correcting the presale operation keeps the money in the presale book.
+      const items = await tx.select().from(s.deliveryItems).where(eq(s.deliveryItems.deliveryId, d1.id));
+      await updateDelivery(tx, actor, d1.id, {
+        lines: items.map((i) => ({ productId: i.productId, unitPrice: dec(i.unitPrice), quantity: i.quantity, giftQty: i.giftQty, leftoverQty: i.leftoverQty })),
+        paidAmount: dec(30),
+        paymentMethod: "cash",
+        hasWaybill: false,
+        comment: "",
+      });
+      expect(await balance(own.id)).toBe("30");
+      expect(await balance(main.id)).toBe("15");
+
+      // „შიდა გადარიცხვა“: more than the book holds is refused and writes nothing.
+      await failsInSavepoint(tx, (inner) => transferToMain(inner, presaleActor, { accountId: own.id, amount: dec("30.01"), note: "" }));
+      expect(await balance(own.id)).toBe("30");
+      // Not from the main book, and not from somebody else's book.
+      await failsInSavepoint(tx, (inner) => transferToMain(inner, actor, { accountId: main.id, amount: dec(1), note: "" }));
+      await failsInSavepoint(tx, (inner) => transferToMain(inner, presaleActor, { accountId: main.id, amount: dec(1), note: "" }));
+      // The day's hand-over: out of the presale book, into the main one; the store total is unchanged.
+      await transferToMain(tx, presaleActor, { accountId: own.id, amount: dec(25), note: "დღის ჩაბარება" });
+      expect(await balance(own.id)).toBe("5");
+      expect(await balance(main.id)).toBe("40");
+      const transfers = await tx.select().from(s.financeEntries).where(and(eq(s.financeEntries.storeId, store.id), eq(s.financeEntries.kind, "transfer")));
+      expect(transfers.map((t) => [t.accountId, dec(t.amountOut).toString(), dec(t.amountIn).toString()]).sort()).toEqual(
+        [
+          [own.id, "25", "0"],
+          [main.id, "0", "25"],
+        ].sort(),
+      );
+
+      // No longer presale: the book and its history stay, new payments go to the main book.
+      await updateUser(tx, admin.id, presale.id, { ...input, role: "user", customerIds: [] });
+      expect(await canSeeCustomer({ id: presale.id, role: "user" }, other.id, tx)).toBe(true);
+      await createDelivery(tx, { userId: presale.id, storeId: store.id }, { ...sale, customerId: mine.id, paidAmount: dec(7) });
+      expect(await balance(own.id)).toBe("5");
+      expect(await balance(main.id)).toBe("47");
     });
   });
 });

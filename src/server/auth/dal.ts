@@ -56,15 +56,17 @@ export const getMyStores = cache(async (): Promise<StoreSummary[]> => {
  * For Server Actions: the caller must be signed in and allowed in the store.
  * Returns the `actor` the domain services expect.
  */
-export async function authorizeStore(storeId: number, opts: { superAdminOnly?: boolean } = {}) {
+export async function authorizeStore(storeId: number, opts: { superAdminOnly?: boolean; presale?: boolean } = {}) {
   const user = await getCurrentUser();
   if (!user) redirect(LOGIN_PATH);
   if (opts.superAdminOnly && user.role !== "super_admin") {
     throw new ActionError("ამ მოქმედებას მხოლოდ სუპერ ადმინი ასრულებს.");
   }
+  // Presale users are refused everywhere except the actions that opt in (and then check the ობიექტი).
+  if (user.role === "presale" && !opts.presale) throw new ActionError("ამ მოქმედების უფლება არ გაქვთ.");
   const store = (await getMyStores()).find((s) => s.id === storeId);
   if (!store) throw new ActionError("ამ მაღაზიაზე წვდომა არ გაქვთ.");
-  return { user, store, actor: { userId: user.id, storeId: store.id } };
+  return { user, store, actor: { userId: user.id, storeId: store.id, presale: user.role === "presale" } };
 }
 
 /** For Server Actions that only a super admin may run. */
@@ -75,8 +77,7 @@ export async function authorizeSuperAdmin(): Promise<SessionUser> {
   return user;
 }
 
-/** Resolves a store route segment; renders 404 when it doesn't exist or isn't allowed. */
-export const requireStore = cache(
+const resolveStore = cache(
   async (storeIdParam: string | number): Promise<{ user: SessionUser; store: StoreSummary }> => {
     const user = await requireUser();
     const storeId = Number(storeIdParam);
@@ -86,3 +87,19 @@ export const requireStore = cache(
     return { user, store };
   },
 );
+
+/**
+ * Resolves a store route segment; renders 404 when it doesn't exist or isn't allowed.
+ * Presale users get 404 too — the pages they may open use `requireSalesStore`.
+ */
+export async function requireStore(storeIdParam: string | number) {
+  const result = await resolveStore(storeIdParam);
+  if (result.user.role === "presale") notFound();
+  return result;
+}
+
+/**
+ * For the pages a presale user may open (ობიექტები, ოპერაციები, შეკვეთები, პროდუქცია, სალარო).
+ * Those pages must narrow what they read with `customerScope(user)` / `requireCustomerVisible`.
+ */
+export const requireSalesStore = (storeIdParam: string | number) => resolveStore(storeIdParam);

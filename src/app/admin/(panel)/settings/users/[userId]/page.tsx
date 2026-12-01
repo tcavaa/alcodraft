@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateUserAction } from "@/features/admin/actions";
 import { DeleteUserButton, ResetPasswordDialog, UserForm } from "@/features/admin/components/admin-forms";
-import { getUserAdmin, listStoreOptions } from "@/features/admin/queries";
+import { getUserAdmin, listCustomerOptionsAdmin, listStoreOptions } from "@/features/admin/queries";
 import { formatDateTime } from "@/lib/dates";
 import { idParam, param } from "@/lib/search-params";
 import { requireSuperAdmin } from "@/server/auth/dal";
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "მომხმარებელი
 export default async function EditUserPage({ params, searchParams }: PageProps<"/admin/settings/users/[userId]">) {
   const me = await requireSuperAdmin();
   const { userId } = await params;
-  const [user, stores] = await Promise.all([getUserAdmin(idParam(userId)), listStoreOptions()]);
+  const [user, stores, customers] = await Promise.all([getUserAdmin(idParam(userId)), listStoreOptions(), listCustomerOptionsAdmin()]);
   if (!user) notFound();
   const sp = await searchParams;
   const isSelf = user.id === me.id;
@@ -50,6 +50,7 @@ export default async function EditUserPage({ params, searchParams }: PageProps<"
           <UserForm
             action={updateUserAction.bind(null, user.id)}
             stores={stores}
+            customers={customers}
             defaults={user}
             submitLabel="შენახვა"
             isCreate={false}

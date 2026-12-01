@@ -66,6 +66,25 @@ export const userStores = app
   )
   .enableRLS();
 
+/**
+ * Which ობიექტები a `presale` user may see (picked by a super admin; the ones the user creates are
+ * added automatically). `customer_id` references app.customers — the constraint is in the
+ * migration (catalog.ts imports this file, so it can't be referenced here).
+ */
+export const userCustomers = app
+  .table(
+    "user_customers",
+    {
+      userId: integer()
+        .notNull()
+        .references(() => users.id, { onDelete: "cascade" }),
+      customerId: integer().notNull(),
+      createdAt: createdAt(),
+    },
+    (t) => [primaryKey({ columns: [t.userId, t.customerId] }), index().on(t.customerId)],
+  )
+  .enableRLS();
+
 /** Server-side sessions. The cookie holds a random token; only its SHA-256 is stored. */
 export const sessions = app
   .table(

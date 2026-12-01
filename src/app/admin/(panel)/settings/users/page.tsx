@@ -71,6 +71,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/sett
                     <Badge className="gap-1">
                       <ShieldCheck className="size-3" /> სუპერ ადმინი
                     </Badge>
+                  ) : u.role === "presale" ? (
+                    <Badge variant="outline">პრისეილი</Badge>
                   ) : (
                     <Badge variant="secondary">მომხმარებელი</Badge>
                   )}

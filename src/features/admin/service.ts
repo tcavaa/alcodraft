@@ -18,10 +18,12 @@ import {
   stockReceipts,
   stores,
   suppliers,
+  userCustomers,
   userStores,
   users,
 } from "@/server/db/schema";
 
+import { OTHER_SUPPLIER } from "../catalog/service";
 import { CUSTOMER_RETURNS_SUPPLIER } from "../sales/service";
 
 // ── Stores ──────────────────────────────────────────────────────────────────
@@ -36,7 +38,10 @@ export async function createStore(tx: Tx, actorId: number, input: { name: string
     .values({ name: input.name, sortOrder: maxOrder + 1 })
     .returning({ id: stores.id });
   await tx.insert(financeAccounts).values({ storeId: store.id, name: "ფინანსები", isDefault: true });
-  await tx.insert(suppliers).values({ storeId: store.id, name: CUSTOMER_RETURNS_SUPPLIER, isCustomerReturns: true });
+  await tx.insert(suppliers).values([
+    { storeId: store.id, name: CUSTOMER_RETURNS_SUPPLIER, isCustomerReturns: true },
+    { storeId: store.id, name: OTHER_SUPPLIER, isReturns: true },
+  ]);
   await audit(tx, {
     storeId: store.id,
     userId: actorId,
@@ -108,9 +113,11 @@ export async function deleteStore(tx: Tx, actorId: number, storeId: number) {
 export interface UserInput {
   email: string;
   name: string;
-  role: "super_admin" | "user";
+  role: "super_admin" | "user" | "presale";
   isActive: boolean;
   storeIds: number[];
+  /** Presale only: the ობიექტები the user may see (must be in `storeIds`). */
+  customerIds: number[];
 }
 
 async function setUserStores(tx: Tx, userId: number, storeIds: number[]) {
@@ -120,6 +127,47 @@ async function setUserStores(tx: Tx, userId: number, storeIds: number[]) {
   const existing = await tx.select({ id: stores.id }).from(stores).where(inArray(stores.id, ids));
   if (existing.length !== ids.length) throw new ActionError("ზოგიერთი მაღაზია ვერ მოიძებნა.");
   await tx.insert(userStores).values(ids.map((storeId) => ({ userId, storeId })));
+}
+
+/** Presale: replaces the list of ობიექტები the user may see. Every one must be in the user's stores. */
+async function setUserCustomers(tx: Tx, userId: number, storeIds: number[], customerIds: number[]) {
+  await tx.delete(userCustomers).where(eq(userCustomers.userId, userId));
+  const ids = [...new Set(customerIds)];
+  if (ids.length === 0) return;
+  const found = storeIds.length
+    ? await tx
+        .select({ id: customers.id })
+        .from(customers)
+        .where(and(inArray(customers.id, ids), inArray(customers.storeId, storeIds)))
+    : [];
+  if (found.length !== ids.length) throw new ActionError("ზოგიერთი ობიექტი არ ეკუთვნის მონიშნულ მაღაზიებს.");
+  await tx.insert(userCustomers).values(ids.map((customerId) => ({ userId, customerId })));
+}
+
+export const presaleAccountName = (user: { name: string; email: string }) => `პრისეილი — ${user.name || user.email}`;
+
+/** A presale user's own cash book in each of their stores (kept, with its history, if access is removed later). */
+async function ensurePresaleAccounts(tx: Tx, user: { id: number; name: string; email: string }, storeIds: number[]) {
+  const ids = [...new Set(storeIds)];
+  if (ids.length === 0) return;
+  const existing = await tx
+    .select({ storeId: financeAccounts.storeId })
+    .from(financeAccounts)
+    .where(and(eq(financeAccounts.ownerUserId, user.id), inArray(financeAccounts.storeId, ids)));
+  const have = new Set(existing.map((r) => r.storeId));
+  const missing = ids.filter((id) => !have.has(id));
+  if (missing.length === 0) return;
+  await tx
+    .insert(financeAccounts)
+    .values(missing.map((storeId) => ({ storeId, name: presaleAccountName(user), ownerUserId: user.id, sortOrder: 100 })));
+}
+
+/** Store access, and for presale users their ობიექტები and cash books. */
+async function setUserAccess(tx: Tx, user: { id: number; name: string; email: string }, input: UserInput) {
+  const storeIds = input.role === "super_admin" ? [] : input.storeIds;
+  await setUserStores(tx, user.id, storeIds);
+  await setUserCustomers(tx, user.id, storeIds, input.role === "presale" ? input.customerIds : []);
+  if (input.role === "presale") await ensurePresaleAccounts(tx, user, storeIds);
 }
 
 async function assertEmailFree(tx: Tx, email: string, exceptId?: number) {
@@ -144,14 +192,14 @@ export async function createUser(tx: Tx, actorId: number, input: UserInput & { p
       passwordChangedAt: new Date(),
     })
     .returning({ id: users.id });
-  await setUserStores(tx, user.id, input.role === "super_admin" ? [] : input.storeIds);
+  await setUserAccess(tx, { id: user.id, name: input.name, email: input.email }, input);
   await audit(tx, {
     userId: actorId,
     action: "user.create",
     entityType: "user",
     entityId: user.id,
     summary: `ახალი მომხმარებელი: ${input.email}`,
-    details: { role: input.role, storeIds: input.storeIds },
+    details: { role: input.role, storeIds: input.storeIds, customers: input.role === "presale" ? input.customerIds.length : undefined },
   });
   return user;
 }
@@ -181,7 +229,7 @@ export async function updateUser(tx: Tx, actorId: number, userId: number, input:
     .update(users)
     .set({ email: input.email, name: input.name, role: input.role, isActive: input.isActive })
     .where(eq(users.id, userId));
-  await setUserStores(tx, userId, input.role === "super_admin" ? [] : input.storeIds);
+  await setUserAccess(tx, { id: userId, name: input.name, email: input.email }, input);
   if (!input.isActive) await tx.delete(sessions).where(eq(sessions.userId, userId));
   await audit(tx, {
     userId: actorId,
@@ -189,7 +237,12 @@ export async function updateUser(tx: Tx, actorId: number, userId: number, input:
     entityType: "user",
     entityId: userId,
     summary: `${input.email}: ${input.isActive ? "განახლდა" : "გაითიშა"}`,
-    details: { role: input.role, storeIds: input.storeIds, isActive: input.isActive },
+    details: {
+      role: input.role,
+      storeIds: input.storeIds,
+      isActive: input.isActive,
+      customers: input.role === "presale" ? input.customerIds.length : undefined,
+    },
   });
 }
 

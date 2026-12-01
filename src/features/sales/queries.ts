@@ -62,9 +62,10 @@ export interface OperationListParams {
 }
 
 /** Old distribution/all — every operation of the store, newest first, paginated. */
-export async function listOperations(storeId: number, p: OperationListParams) {
+/** `scope`: `customerScope(user)` — a presale user sees only their own ობიექტები. */
+export async function listOperations(storeId: number, p: OperationListParams, scope?: SQL) {
   const running = runningDeliveries(storeId);
-  const conditions: (SQL | undefined)[] = [];
+  const conditions: (SQL | undefined)[] = [scope];
   if (p.q) {
     const like = likePattern(p.q);
     conditions.push(
@@ -78,7 +79,7 @@ export async function listOperations(storeId: number, p: OperationListParams) {
   if (p.kind === "adjustment" || p.kind === "count" || p.kind === "return") conditions.push(eq(running.kind, p.kind));
   if (p.kind === "payment") conditions.push(and(eq(running.kind, "delivery"), sql`${running.total} = 0`, sql`${running.paid} <> 0`));
   if (p.kind === "delivery") conditions.push(and(eq(running.kind, "delivery"), sql`not (${running.total} = 0 and ${running.paid} <> 0)`));
-  const where = conditions.length ? and(...conditions) : undefined;
+  const where = and(...conditions);
   const s = p.sort;
   // Every order ends with the id, so pages never overlap or skip rows.
   const order = !s
@@ -250,7 +251,7 @@ export interface CustomerOption {
 }
 
 /** Active customers with their current debt (for the operation/order customer picker). */
-export async function listCustomerOptionsWithDebt(storeId: number): Promise<CustomerOption[]> {
+export async function listCustomerOptionsWithDebt(storeId: number, scope?: SQL): Promise<CustomerOption[]> {
   const stats = db
     .select({
       customerId: deliveries.customerId,
@@ -270,7 +271,7 @@ export async function listCustomerOptionsWithDebt(storeId: number): Promise<Cust
     })
     .from(customers)
     .leftJoin(stats, eq(stats.customerId, customers.id))
-    .where(and(eq(customers.storeId, storeId), eq(customers.isArchived, false)))
+    .where(and(eq(customers.storeId, storeId), eq(customers.isArchived, false), scope))
     .orderBy(asc(customers.name));
 }
 
@@ -290,7 +291,7 @@ export interface OrderListParams {
 }
 
 /** Old orders/index (open) and orders/ordershistory (completed + cancelled). */
-export async function listOrders(storeIds: number[], p: OrderListParams) {
+export async function listOrders(storeIds: number[], p: OrderListParams, scope?: SQL) {
   const ids = storeIds.length ? storeIds : [0];
   // Every customer's current debt in one grouped pass (a per-row subquery took seconds when sorting).
   const debts = db
@@ -306,6 +307,7 @@ export async function listOrders(storeIds: number[], p: OrderListParams) {
   const conditions: (SQL | undefined)[] = [
     inArray(orders.storeId, ids),
     p.status === "history" ? sql`${orders.status} <> 'open'` : eq(orders.status, p.status),
+    scope,
   ];
   if (p.customerId) conditions.push(eq(orders.customerId, p.customerId));
   if (p.q) {
@@ -397,6 +399,7 @@ export interface CustomerFilterOption {
 export async function listCustomerFilterOptions(
   storeIds: number[],
   source: "deliveries" | "orders" | "open-orders",
+  scope?: SQL,
 ): Promise<CustomerFilterOption[]> {
   if (storeIds.length === 0) return [];
   const has =
@@ -415,7 +418,7 @@ export async function listCustomerFilterOptions(
     })
     .from(customers)
     .innerJoin(stores, eq(stores.id, customers.storeId))
-    .where(and(inArray(customers.storeId, storeIds), has))
+    .where(and(inArray(customers.storeId, storeIds), has, scope))
     .orderBy(asc(customers.isArchived), asc(customers.name), asc(customers.id));
 }
 

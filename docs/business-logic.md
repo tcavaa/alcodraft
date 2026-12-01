@@ -160,6 +160,15 @@ The order form warns (doesn't block) when a quantity exceeds stock — stock may
   current debt. (Replaced the „ყველაზე დიდი ვალი“ card — the customer list sorts by debt.)
 - Out of stock: active products with stock ≤ 0; „ყველა“ opens the product list filtered that way.
 
+## Presale overview — „პრისეილები“ (new, super admin)
+
+- Store page under „დაფა“: every presale user of the store with their ობიექტები count (and how many
+  they added themselves), today's and this month's sales, today's collected money, the receivable
+  of their ობიექტები and the balance of their own cash book (money not yet handed over).
+- `?user=<id>` opens one presale user: the operations and open orders **they created** (today / 7 /
+  30 days / all) and exactly the ობიექტები list they see.
+- Read-only; links lead to the normal operation, order, ობიექტი and სალარო pages.
+
 ## Cash book — „სალარო“ (old `finance`)
 
 - Balance after an entry = previous balance − expense („ხარჯი“) + income („შემოსავალი“).

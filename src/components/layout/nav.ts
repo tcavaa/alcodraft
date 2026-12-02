@@ -76,10 +76,12 @@ const PRESALE_SEGMENTS = new Set(["operations", "orders", "customers", "products
 export type NavRole = "super_admin" | "user" | "presale";
 
 /** The store menu for a role: presale users get only their sales pages and their own cash book. */
-export function storeNavFor(role: NavRole): NavGroup[] {
+export function storeNavFor(role: NavRole, viewing = false): NavGroup[] {
   if (role === "super_admin") return STORE_NAV;
   // „პრისეილები“ (what each presale user is working on) is for super admins only.
-  const allowed = (segment: string) => (role === "presale" ? PRESALE_SEGMENTS.has(segment) : segment !== "presale");
+  // `viewing`: a super admin looking as a presale user also gets that user's „დაფა“.
+  const allowed = (segment: string) =>
+    role === "presale" ? PRESALE_SEGMENTS.has(segment) || (viewing && segment === "") : segment !== "presale";
   return STORE_NAV.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.segment)) })).filter(
     (g) => g.items.length,
   );

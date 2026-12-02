@@ -9,13 +9,13 @@ import { CommandPalette } from "./command-palette";
 export async function SidebarLoader() {
   const user = await requireUser();
   const stores = await getMyStores();
-  return <AppSidebar user={{ name: user.name, email: user.email, role: user.role }} stores={stores} />;
+  return <AppSidebar user={{ name: user.name, email: user.email, role: user.role, viewing: Boolean(user.viewedBy) }} stores={stores} />;
 }
 
 /** The ⌘K palette needs the role (a presale user's menu is shorter) — also read inside <Suspense>. */
 export async function CommandPaletteLoader() {
   const user = await requireUser();
-  return <CommandPalette role={user.role} />;
+  return <CommandPalette role={user.role} viewing={Boolean(user.viewedBy)} />;
 }
 
 // Fixed widths: the prerendered shell must be deterministic (no Math.random()).

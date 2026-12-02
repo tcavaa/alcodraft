@@ -34,6 +34,8 @@ import {
   getTopProducts,
 } from "@/features/dashboard/queries";
 import { TOP_PERIOD_VALUES, TOP_PERIODS } from "@/features/dashboard/top-periods";
+import { PresalerDashboard } from "@/features/presale/presaler-dashboard";
+import { listPresalers } from "@/features/presale/queries";
 import { categoryTotals } from "@/features/products/categories";
 import { OPERATION_KIND_LABEL, operationKind } from "@/features/sales/labels";
 import { formatDate, formatMonth, todayIso } from "@/lib/dates";
@@ -47,9 +49,16 @@ export const metadata: Metadata = { title: "დაფა" };
 export default async function StoreDashboardPage({ params, searchParams }: PageProps<"/admin/stores/[storeId]">) {
   const { storeId } = await params;
   const { store, user } = await requireSalesStore(storeId);
-  // The dashboard shows store-wide numbers; a presale user starts on their ობიექტები.
-  if (user.role === "presale") redirect(storeHref(store.id, "customers"));
   const sp = await searchParams;
+  if (user.role === "presale") {
+    // A super admin viewing as this presale user gets that user's own „დაფა“.
+    const presaler = user.viewedBy ? (await listPresalers(store.id, todayIso())).find((p) => p.id === user.id) : undefined;
+    if (presaler) {
+      return <PresalerDashboard storeId={store.id} storeName={store.name} presaler={presaler} sp={sp} today={todayIso()} />;
+    }
+    // The store dashboard shows store-wide numbers; a presale user starts on their ობიექტები.
+    redirect(storeHref(store.id, "customers"));
+  }
   const topPeriod = enumParam(sp, "top", TOP_PERIOD_VALUES) ?? "30d";
   const clientsPeriod = enumParam(sp, "clients", TOP_PERIOD_VALUES) ?? "30d";
   const today = todayIso();

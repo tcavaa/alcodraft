@@ -9,16 +9,31 @@ import { db } from "@/server/db";
 import { stores, userStores } from "@/server/db/schema";
 
 import { LOGIN_PATH } from "./constants";
-import { getCurrentUser, type SessionUser } from "./session";
+import { getCurrentUser, getViewAs, getViewer, type SessionUser } from "./session";
 
 /**
  * Data Access Layer: every page and action resolves the user (and store)
  * through these helpers, so authorization lives in one place.
  */
 
+/**
+ * For pages: the user the page is rendered for. While a super admin views the app as a presale
+ * user this is that presale user (`viewedBy` set), so every page behaves as it does for them.
+ */
 export async function requireUser(): Promise<SessionUser> {
+  const user = await getViewer();
+  if (!user) redirect(LOGIN_PATH);
+  return user;
+}
+
+/**
+ * For Server Actions: the person really signed in. "View as presale user" is for looking only —
+ * every action is refused until the super admin goes back.
+ */
+export async function authorizeUser(): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) redirect(LOGIN_PATH);
+  if (await getViewAs()) throw new ActionError("ნახვის რეჟიმში ცვლილება არ ხდება — დააჭირეთ „მთავარზე დაბრუნება“.");
   return user;
 }
 
@@ -57,8 +72,7 @@ export const getMyStores = cache(async (): Promise<StoreSummary[]> => {
  * Returns the `actor` the domain services expect.
  */
 export async function authorizeStore(storeId: number, opts: { superAdminOnly?: boolean; presale?: boolean } = {}) {
-  const user = await getCurrentUser();
-  if (!user) redirect(LOGIN_PATH);
+  const user = await authorizeUser();
   if (opts.superAdminOnly && user.role !== "super_admin") {
     throw new ActionError("ამ მოქმედებას მხოლოდ სუპერ ადმინი ასრულებს.");
   }
@@ -71,8 +85,7 @@ export async function authorizeStore(storeId: number, opts: { superAdminOnly?: b
 
 /** For Server Actions that only a super admin may run. */
 export async function authorizeSuperAdmin(): Promise<SessionUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect(LOGIN_PATH);
+  const user = await authorizeUser();
   if (user.role !== "super_admin") throw new ActionError("ამ მოქმედებას მხოლოდ სუპერ ადმინი ასრულებს.");
   return user;
 }

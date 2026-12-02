@@ -8,7 +8,7 @@ import { z } from "zod";
 import { MAX_ID } from "@/lib/policy";
 import { checkbox, email, formObject, id, password, requiredText } from "@/lib/validation";
 import { ActionError, type ActionResult, parseInput, runAction } from "@/server/action";
-import { authorizeSuperAdmin, getMyStores, requireUser } from "@/server/auth/dal";
+import { authorizeSuperAdmin, authorizeUser, getMyStores } from "@/server/auth/dal";
 import { verifyPassword } from "@/server/auth/password";
 import { currentSessionId } from "@/server/auth/session";
 import { db } from "@/server/db";
@@ -138,7 +138,7 @@ const changePasswordSchema = z
 
 export async function changeOwnPasswordAction(_prev: unknown, formData: FormData): Promise<ActionResult> {
   return runAction(async () => {
-    const me = await requireUser();
+    const me = await authorizeUser();
     const data = parseInput(changePasswordSchema, formObject(formData));
     const [row] = await db.select().from(users).where(eq(users.id, me.id));
     const check = await verifyPassword(row, data.current);
@@ -150,7 +150,7 @@ export async function changeOwnPasswordAction(_prev: unknown, formData: FormData
 
 export async function updateOwnNameAction(name: string) {
   return runAction(async () => {
-    const me = await requireUser();
+    const me = await authorizeUser();
     const value = parseInput(z.string().trim().max(120, "მაქსიმუმ 120 სიმბოლო"), name);
     await db.transaction((tx) => updateOwnName(tx, me.id, value));
     refresh();
@@ -161,7 +161,7 @@ export async function updateOwnNameAction(name: string) {
 export async function setStoreHiddenAction(storeId: number, hidden: boolean) {
   return runAction(
     async () => {
-      const me = await requireUser();
+      const me = await authorizeUser();
       const value = parseInput(z.boolean(), hidden);
       const store = (await getMyStores()).find((s) => s.id === storeId);
       if (!store) throw new ActionError("ამ მაღაზიაზე წვდომა არ გაქვთ.");

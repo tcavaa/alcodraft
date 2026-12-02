@@ -165,9 +165,12 @@ The order form warns (doesn't block) when a quantity exceeds stock — stock may
 - Store page under „დაფა“: every presale user of the store with their ობიექტები count (and how many
   they added themselves), today's and this month's sales, today's collected money, the receivable
   of their ობიექტები and the balance of their own cash book (money not yet handed over).
-- `?user=<id>` opens one presale user: the operations and open orders **they created** (today / 7 /
-  30 days / all) and exactly the ობიექტები list they see.
-- Read-only; links lead to the normal operation, order, ობიექტი and სალარო pages.
+- Clicking a presale user switches the super admin to **that user's view** („view as“): the same
+  menu, ობიექტები, operations, orders and own cash book the presale user has, plus a „დაფა“ with
+  the operations and open orders **they created** (today / 7 / 30 days / all) and their ობიექტები.
+  A bar on every page shows whose view it is, with „მთავარზე დაბრუნება“ to go back.
+- The view is for looking only: every action is refused until the super admin goes back, so nothing
+  is ever recorded under the presale user's name by someone else.
 
 ## Cash book — „სალარო“ (old `finance`)
 

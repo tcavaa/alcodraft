@@ -42,6 +42,8 @@ export interface SidebarUser {
   name: string;
   email: string;
   role: NavRole;
+  /** A super admin is viewing the app as this presale user. */
+  viewing?: boolean;
 }
 
 export interface SidebarStore {
@@ -77,7 +79,7 @@ export function AppSidebar({ user, stores }: { user: SidebarUser; stores: Sideba
 
       <SidebarContent className="pb-4">
         {current
-          ? storeNavFor(user.role).map((group) => (
+          ? storeNavFor(user.role, user.viewing).map((group) => (
               <SidebarGroup key={group.label}>
                 <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
                 <SidebarMenu>

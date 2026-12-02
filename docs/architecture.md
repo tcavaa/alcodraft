@@ -111,6 +111,12 @@ form submit ──► Server Action (features/x/actions.ts)
   the actions they may run pass `{ presale: true }` and call `assertCustomerAccess` /
   `assertDeliveryAccess` / `assertOrderAccess` (`src/server/auth/scope.ts`). A new page or action
   is closed to presale until it opts in this way. The menu comes from `storeNavFor(role)`.
+- "View as presale user" (super admin): the cookie `alcodraft_view_as` (`<userId>.<storeId>`, set by
+  `viewAsPresalerAction`) makes `requireUser()` — and so every page, `getMyStores()` and the menu —
+  return that presale user with `viewedBy` set (`getViewer` in `session.ts`). It is honoured only
+  while the real session is a super admin. Actions never use it: `authorizeUser()` (behind
+  `authorizeStore` / `authorizeSuperAdmin`) resolves the real user and refuses while viewing.
+  Server Actions must therefore call `authorizeUser()`, not `requireUser()`.
 - Super-admin-only actions: delete operation / receipt / cash entry, hard-delete customer /
   product / supplier, rename a cash book, everything under Settings. (Cash books can't be created
   from the UI: every store gets one on creation; stores 1–2 keep their imported second book.)

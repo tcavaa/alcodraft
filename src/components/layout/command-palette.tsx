@@ -25,7 +25,7 @@ const HIT_ICON = { customer: UserRound, product: Boxes, supplier: Truck } as con
 const HIT_PATH = { customer: "customers", product: "products", supplier: "suppliers" } as const;
 const HIT_GROUP = { customer: "ობიექტები", product: "პროდუქცია", supplier: "მომწოდებლები" } as const;
 
-export function CommandPalette({ role }: { role: NavRole }) {
+export function CommandPalette({ role, viewing = false }: { role: NavRole; viewing?: boolean }) {
   const router = useRouter();
   const storeId = useCurrentStoreId();
   const [open, setOpen] = useState(false);
@@ -66,7 +66,7 @@ export function CommandPalette({ role }: { role: NavRole }) {
 
   const needle = query.trim().toLowerCase();
   const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
-  const storeNav = storeNavFor(role).map((g) => ({ ...g, items: g.items.filter((i) => matches(i.title)) })).filter(
+  const storeNav = storeNavFor(role, viewing).map((g) => ({ ...g, items: g.items.filter((i) => matches(i.title)) })).filter(
     (g) => g.items.length,
   );
   const globalNav = GLOBAL_NAV.filter((i) => matches(i.title));

@@ -61,3 +61,12 @@ project from the Supabase dashboard (data is kept).
 
 Vercel Hobby (free) and Supabase Free. Supabase free limits: 500 MB database (this data is ~25 MB),
 5 GB egress. If Vercel classifies the usage as commercial, Pro ($20/month) is a billing change only.
+
+## Dependency pins (Dec 2026)
+
+- `next` is pinned to an exact patch version; upgrade with `npm install --save-exact next@<v> eslint-config-next@<v>`
+  and re-run lint, typecheck, tests, build and a click-through in `next dev`.
+- `@vercel/functions` is pinned to `3.9.11`: in 3.12.0 (the version tried) `attachDatabasePool` reads `Date.now()` at the
+  start of every query, which Cache Components reports in dev on every page ("unstable value `Date.now()`
+  while prerendering"). Its nested `zod` is forced to the app's patched version through `overrides`.
+  Before unpinning, open a few pages in `next dev` and check the server log for that error.

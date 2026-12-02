@@ -135,13 +135,13 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
                       {/* The comment column shows from lg; below it the comment sits under the name. */}
                       {c.comment ? (
                         <div className="-mx-1.5 mt-0.5 min-w-52 whitespace-normal lg:hidden">
-                          <CustomerComment storeId={store.id} customerId={c.id} comment={c.comment} />
+                          <CustomerComment storeId={store.id} customerId={c.id} name={c.name} comment={c.comment} />
                         </div>
                       ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="hidden w-[34%] lg:table-cell">
-                    <CustomerComment storeId={store.id} customerId={c.id} comment={c.comment} />
+                    <CustomerComment storeId={store.id} customerId={c.id} name={c.name} comment={c.comment} />
                   </TableCell>
                   <TableCell className="text-right font-medium">
                     <Money value={c.debt} tone="debt" />

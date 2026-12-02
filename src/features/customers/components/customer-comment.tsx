@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, MessageSquareText, Pencil } from "lucide-react";
+import { BellRing, CalendarPlus, MessageSquareText, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useServerAction } from "@/hooks/use-server-action";
+import { Input } from "@/components/ui/input";
 import { todayIso } from "@/lib/dates";
+import { googleCalendarUrl, icsHref, isIsoDate } from "@/lib/reminder";
 import { cn } from "@/lib/utils";
 
 import { setCustomerCommentAction } from "../actions";
@@ -26,16 +28,22 @@ function datePrefix() {
 export function CustomerComment({
   storeId,
   customerId,
+  name,
   comment,
   variant = "inline",
 }: {
   storeId: number;
   customerId: number;
+  /** The ობიექტი's name — the title of a calendar reminder. */
+  name: string;
   comment: string;
   variant?: "inline" | "card";
 }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(comment);
+  // „შეხსენება“: pick a day, then add the note to the phone's own calendar.
+  const [remind, setRemind] = useState(false);
+  const [remindDate, setRemindDate] = useState("");
   const { run, pending } = useServerAction();
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -55,7 +63,11 @@ export function CustomerComment({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setValue(comment);
+        if (o) {
+          setValue(comment);
+          setRemind(false);
+          setRemindDate("");
+        }
       }}
     >
       <PopoverTrigger asChild>
@@ -89,12 +101,25 @@ export function CustomerComment({
             className="resize-y"
             autoFocus
           />
-          <div className="flex items-center justify-between gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={stamp}>
-              <CalendarPlus />
-              თარიღის ჩასმა
-            </Button>
-            <div className="flex gap-2">
+          {remind ? (
+            <ReminderPicker
+              date={remindDate}
+              onDate={setRemindDate}
+              reminder={{ date: remindDate, title: `AlcoDraft: ${name}`, details: value.trim() }}
+            />
+          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1">
+              <Button type="button" variant="ghost" size="sm" onClick={stamp}>
+                <CalendarPlus />
+                თარიღის ჩასმა
+              </Button>
+              <Button type="button" variant={remind ? "secondary" : "ghost"} size="sm" aria-expanded={remind} onClick={() => setRemind((v) => !v)}>
+                <BellRing />
+                შეხსენება
+              </Button>
+            </div>
+            <div className="ml-auto flex gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)} disabled={pending}>
                 გაუქმება
               </Button>
@@ -107,5 +132,48 @@ export function CustomerComment({
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The day picker (the phone's own calendar) and the two "add to calendar" links. */
+function ReminderPicker({
+  date,
+  onDate,
+  reminder,
+}: {
+  date: string;
+  onDate: (date: string) => void;
+  reminder: { date: string; title: string; details: string };
+}) {
+  const ready = isIsoDate(date);
+  return (
+    <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+      <label className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+        <span className="text-muted-foreground">რომელ დღეს შეგახსენოთ?</span>
+        <Input
+          type="date"
+          value={date}
+          min={todayIso()}
+          onChange={(e) => onDate(e.target.value)}
+          className="h-9 w-auto bg-background"
+          autoFocus
+        />
+      </label>
+      {ready ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" asChild>
+            {/* A file, not a page: the phone opens it in its calendar. */}
+            <a href={icsHref(reminder)}>Apple Calendar</a>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <a href={googleCalendarUrl(reminder)} target="_blank" rel="noopener noreferrer">
+              Google Calendar
+            </a>
+          </Button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">აირჩიეთ დღე და დაამატეთ თქვენს კალენდარში.</p>
+      )}
+    </div>
   );
 }

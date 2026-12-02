@@ -172,7 +172,7 @@ export default async function CustomerPage({
       <Card className="mt-6">
         <CardHeader className="flex-row items-center justify-between gap-4">
           <CardTitle className="text-base">კომენტარი</CardTitle>
-          <CustomerComment storeId={store.id} customerId={customer.id} comment={customer.comment} variant="card" />
+          <CustomerComment storeId={store.id} customerId={customer.id} name={customer.name} comment={customer.comment} variant="card" />
         </CardHeader>
         <CardContent>
           <p className="text-sm whitespace-pre-line text-muted-foreground">{customer.comment || "კომენტარი არ არის."}</p>
